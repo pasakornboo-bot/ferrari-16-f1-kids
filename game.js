@@ -38,9 +38,71 @@ const leaderboard = document.getElementById('leaderboard');
 const podiumOverlay = document.getElementById('podiumOverlay');
 const podiumResultText = document.getElementById('podiumResultText');
 const podiumStandings = document.getElementById('podiumStandings');
+const champStandings = document.getElementById('champStandings');
+const champBadge = document.getElementById('champBadge');
+const champText = document.getElementById('champText');
+const champInfo = document.getElementById('champInfo');
+const trackSectionTitle = document.getElementById('trackSectionTitle');
 const btnRaceAgain = document.getElementById('btnRaceAgain');
 const btnPodiumMenu = document.getElementById('btnPodiumMenu');
 let totalLaps = 3;
+
+// Game Mode & Grand Prix Championship State
+const F1_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const MINI_GP_IDS = ['australia', 'japan', 'monaco', 'britain', 'monza'];
+let gameMode = 'single'; // 'single' | 'mini' | 'full'
+let champQueue = [];
+let champRoundIdx = 0;
+let champPoints = {};
+let champFinished = false;
+
+function getSeasonTracks(modeKey) {
+  if (modeKey === 'mini') {
+    return MINI_GP_IDS.map(id => TRACKS.find(t => t.id === id)).filter(Boolean);
+  }
+  return TRACKS.slice();
+}
+
+function resetChampionship(modeKey) {
+  champQueue = getSeasonTracks(modeKey);
+  champRoundIdx = 0;
+  champFinished = false;
+  champPoints = {};
+  Object.values(LIVERIES).forEach(liv => { champPoints[liv.code] = 0; });
+  if (champQueue.length > 0) selectedTrack = champQueue[0];
+}
+
+function updateChampBadge() {
+  if (!champBadge || !champText) return;
+  if (gameMode === 'single' || champQueue.length === 0) {
+    champBadge.classList.add('hidden');
+    return;
+  }
+  const pts = champPoints['FER'] || 0;
+  champText.textContent = `🏆 สนาม ${Math.min(champRoundIdx + 1, champQueue.length)}/${champQueue.length} • ${pts} แต้ม`;
+  champBadge.classList.remove('hidden');
+}
+
+function updateModeUI() {
+  document.querySelectorAll('.mode-pill').forEach(p => {
+    p.classList.toggle('selected', p.dataset.mode === gameMode);
+  });
+  if (gameMode === 'single') {
+    champInfo.classList.add('hidden');
+    trackGrid.classList.remove('disabled-in-champ');
+    trackSectionTitle.textContent = 'เลือกสนามแข่งปี 2026';
+    btnStart.textContent = '🚦 เริ่มแข่งเลย!';
+  } else {
+    const seasonTracks = getSeasonTracks(gameMode);
+    const preview = seasonTracks.slice(0, 5).map(t => `${t.flag} ${t.name.split(' ')[0]}`).join(' → ');
+    const more = seasonTracks.length > 5 ? ` → ... (+${seasonTracks.length - 5} สนาม)` : '';
+    champInfo.textContent = `ตารางแข่ง ${seasonTracks.length} สนาม: ${preview}${more} • คะแนนจริง 25-18-15-12-10-8-6-4-2-1`;
+    champInfo.classList.remove('hidden');
+    trackGrid.classList.add('disabled-in-champ');
+    trackSectionTitle.textContent = 'ตารางสนามแข่งในฤดูกาล';
+    btnStart.textContent = gameMode === 'mini' ? '🏆 เริ่มมินิกรังด์ปรีซ์!' : '🏆 เริ่มชิงแชมป์โลก!';
+  }
+}
 
 // ============================================================
 // Audio Engine (Web Audio F1 V6 Hybrid + Turbo + Wind + Shift)
@@ -1322,6 +1384,13 @@ btnRepair.addEventListener('click', () => {
 
 btnStart.addEventListener('click', () => {
   ensureAudio();
+  if (gameMode !== 'single') {
+    resetChampionship(gameMode);
+  }
+  updateChampBadge();
+  playerMesh.visible = true;
+  rivals.forEach(r => { if (r.mesh) r.mesh.visible = true; });
+  podium3D.visible = false;
   loadTrack(selectedTrack);
   startScreen.classList.add('hidden');
   podiumOverlay.classList.add('hidden');
@@ -1448,6 +1517,15 @@ btnRaceAgain.addEventListener('click', () => {
   podium3D.visible = false;
   playerMesh.visible = true;
   rivals.forEach(r => { if (r.mesh) r.mesh.visible = true; });
+  if (gameMode !== 'single') {
+    if (champFinished) {
+      resetChampionship(gameMode);
+    } else if (champRoundIdx < champQueue.length - 1) {
+      champRoundIdx += 1;
+      selectedTrack = champQueue[champRoundIdx];
+    }
+    updateChampBadge();
+  }
   loadTrack(selectedTrack);
   startLightsSequence();
 });
@@ -1486,13 +1564,57 @@ function showPodium() {
 
   const medals = ['🥇', '🥈', '🥉'];
   const playerRank = standings.findIndex(s => s.name.includes('คุณ')) + 1;
-  podiumResultText.textContent = playerRank === 1
-    ? 'สุดยอด! Ferrari #16 คว้าแชมป์อันดับ 1! 🎉'
-    : `เยี่ยมมาก! Ferrari #16 เข้าเส้นชัยอันดับที่ ${playerRank}!`;
 
-  podiumStandings.innerHTML = standings.slice(0, 3).map((s, idx) =>
-    `<div class="podium-row ${idx === 0 ? 'first' : ''}"><span>${medals[idx]} ${s.name}</span><span style="color:${s.color}">●</span></div>`
-  ).join('');
+  if (gameMode !== 'single' && champQueue.length > 0) {
+    // Award official F1 points to all finishers
+    standings.forEach((s, idx) => {
+      const code = s.livery ? s.livery.code : 'FER';
+      const pts = F1_POINTS[idx] || 0;
+      s.ptsEarned = pts;
+      champPoints[code] = (champPoints[code] || 0) + pts;
+    });
+    updateChampBadge();
+
+    const champTable = Object.values(LIVERIES)
+      .map(liv => ({ liv, pts: champPoints[liv.code] || 0 }))
+      .sort((a, b) => b.pts - a.pts);
+    const ferPos = champTable.findIndex(e => e.liv.code === 'FER') + 1;
+    const isFinal = champRoundIdx >= champQueue.length - 1;
+    champFinished = isFinal;
+
+    if (isFinal) {
+      const winner = champTable[0];
+      podiumResultText.textContent = ferPos === 1
+        ? `🏆 แชมป์โลก F1 2026! Ferrari #16 รวม ${champPoints['FER']} แต้ม! 🎉`
+        : `จบฤดูกาล! แชมป์โลกคือ ${winner.liv.name} #${winner.liv.number} • คุณได้อันดับที่ ${ferPos} (${champPoints['FER']} แต้ม)`;
+      btnRaceAgain.textContent = '🏆 เริ่มฤดูกาลใหม่';
+    } else {
+      const nextTrack = champQueue[champRoundIdx + 1];
+      podiumResultText.textContent = `สนาม ${champRoundIdx + 1}/${champQueue.length}: คุณเข้าอันดับ ${playerRank} (+${standings[playerRank - 1].ptsEarned} แต้ม)!`;
+      btnRaceAgain.textContent = `🏁 สนามถัดไป: ${nextTrack.flag} ${nextTrack.name.split(' ')[0]}`;
+    }
+
+    podiumStandings.innerHTML = standings.slice(0, 3).map((s, idx) =>
+      `<div class="podium-row ${idx === 0 ? 'first' : ''}"><span>${medals[idx]} ${s.name}</span><span class="podium-pts">+${s.ptsEarned}</span></div>`
+    ).join('');
+
+    champStandings.innerHTML =
+      `<div class="champ-stand-title">🏆 ตารางคะแนนสะสมแชมป์โลก (Top 5)</div>` +
+      champTable.slice(0, 5).map((e, idx) =>
+        `<span class="champ-chip ${e.liv.code === 'FER' ? 'player' : ''}">${idx + 1}. ${e.liv.code} #${e.liv.number} <strong>${e.pts}</strong></span>`
+      ).join('');
+    champStandings.classList.remove('hidden');
+  } else {
+    champStandings.classList.add('hidden');
+    btnRaceAgain.textContent = '🏁 แข่งใหม่อีกครั้ง!';
+    podiumResultText.textContent = playerRank === 1
+      ? 'สุดยอด! Ferrari #16 คว้าแชมป์อันดับ 1! 🎉'
+      : `เยี่ยมมาก! Ferrari #16 เข้าเส้นชัยอันดับที่ ${playerRank}!`;
+
+    podiumStandings.innerHTML = standings.slice(0, 3).map((s, idx) =>
+      `<div class="podium-row ${idx === 0 ? 'first' : ''}"><span>${medals[idx]} ${s.name}</span><span style="color:${s.color}">●</span></div>`
+    ).join('');
+  }
 }
 
 function updateLeaderboard() {
@@ -1593,6 +1715,15 @@ function startLightsSequence() {
   }, 450 + 5 * 600 + 1650));
 }
 
+// Pre-race game mode selector pills
+document.querySelectorAll('.mode-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    gameMode = pill.dataset.mode || 'single';
+    updateModeUI();
+    playTone(680, 0.08, 'triangle', 0.06);
+  });
+});
+
 // Pre-race lap count selector pills
 document.querySelectorAll('.lap-pill').forEach(pill => {
   pill.addEventListener('click', () => {
@@ -1602,11 +1733,11 @@ document.querySelectorAll('.lap-pill').forEach(pill => {
   });
 });
 
-// Pre-race camera selector pills
-document.querySelectorAll('.cam-pill').forEach(pill => {
+// Pre-race camera selector pills (scoped to [data-cam] so lap pills don't override cameraMode)
+document.querySelectorAll('.cam-pill[data-cam]').forEach(pill => {
   pill.addEventListener('click', () => {
     cameraMode = pill.dataset.cam;
-    document.querySelectorAll('.cam-pill').forEach(p => p.classList.toggle('selected', p === pill));
+    document.querySelectorAll('.cam-pill[data-cam]').forEach(p => p.classList.toggle('selected', p === pill));
     btnCamera.textContent = camLabels[cameraMode];
     playTone(620, 0.08, 'triangle', 0.06);
   });
@@ -1615,13 +1746,18 @@ document.querySelectorAll('.cam-pill').forEach(pill => {
 btnMenu.addEventListener('click', () => {
   clearCountdown();
   mode = 'menu';
+  playerMesh.visible = true;
+  rivals.forEach(r => { if (r.mesh) r.mesh.visible = true; });
+  podium3D.visible = false;
   hud.classList.add('hidden');
   pitAlert.classList.add('hidden');
   pitOverlay.classList.add('hidden');
   podiumOverlay.classList.add('hidden');
+  champBadge.classList.add('hidden');
   minimap.classList.add('hidden');
   leaderboard.classList.add('hidden');
   touchControls.classList.add('hidden');
+  updateModeUI();
   startScreen.classList.remove('hidden');
   renderTrackMenu();
 });
