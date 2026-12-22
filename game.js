@@ -1509,9 +1509,10 @@ function updateLeaderboard() {
     }))
   ].sort((a, b) => b.score - a.score);
 
+  const FERRARI_SHIELD_SVG = `<svg viewBox="0 0 64 78" width="16" height="20" aria-label="Ferrari"><path d="M8 6 H56 V44 Q56 64 32 74 Q8 64 8 44 Z" fill="#ffd500" stroke="#111827" stroke-width="4"/><rect x="10" y="8" width="14.7" height="7" fill="#009246"/><rect x="24.7" y="8" width="14.6" height="7" fill="#ffffff"/><rect x="39.3" y="8" width="14.7" height="7" fill="#ce2b37"/><path fill="#111827" d="M39 64 C41 60 42 54 41 48 C43 45 43 42 42 40 C47 38 50 32 48 25 C47 22 45 20 43 20 C45 25 45 31 42 36 C41 37 40 37 39 36 C36 33 34 31 32 29 C32 25 32 21 30 18 L28 16 L26 19 C24 19 22 20 20 22 L17 24 L19 26 C21 26 23 26 24 25 C25 27 25 29 25 31 C22 29 19 26 19 22 L16 23 C15 28 18 32 22 35 C20 35 17 34 15 32 L13 35 C15 38 19 39 23 39 C24 42 26 45 29 47 C29 51 28 55 27 59 L31 61 C32 57 34 53 35 49 C36 49 36 50 37 50 C37 55 36 60 34 64 Z"/></svg>`;
   leaderboard.innerHTML = entries.map((e, idx) => {
     if (e.isPlayer) {
-      return `<div class="lb-row player"><span class="lb-pos">${idx + 1}</span><span class="lb-ferrari-badge">🐎</span><span>${e.code} #${e.number}</span></div>`;
+      return `<div class="lb-row player"><span class="lb-pos">${idx + 1}</span><span class="lb-ferrari-badge">${FERRARI_SHIELD_SVG}</span><span>${e.code} #${e.number}</span></div>`;
     }
     return `<div class="lb-row" style="border-left-color:${e.css}"><span class="lb-pos">${idx + 1}</span><span>${e.code} #${e.number}</span></div>`;
   }).join('');

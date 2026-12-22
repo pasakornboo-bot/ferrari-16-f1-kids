@@ -566,12 +566,16 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #facc15;
-  color: #111827;
-  border-radius: 4px;
-  padding: 0 3px;
-  font-size: 0.72rem;
-  line-height: 1.25;
+  width: 16px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.lb-ferrari-badge svg,
+.ferrari-shield-hud,
+.ferrari-shield-menu {
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));
 }
 
 /* Live Track Minimap */
