@@ -464,18 +464,24 @@ function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   cockpit.position.set(0, 0.84, 0.12);
   group.add(cockpit);
 
+  // Glossy LEGO-style driver helmet + smiling face peeking through tinted visor inside cockpit
   const helmetGroup = new THREE.Group();
-  const helmet = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 16, 16),
-    new THREE.MeshStandardMaterial({ color: livery.helmet, metalness: 0.35, roughness: 0.16 })
-  );
-  helmet.position.set(0, 1.07, 0.0);
+  const legoYellowMat = new THREE.MeshStandardMaterial({ color: 0xfed201, roughness: 0.18, metalness: 0.04 });
+  const legoHelmMat = new THREE.MeshStandardMaterial({ color: livery.helmet, roughness: 0.15, metalness: 0.15 });
+  const legoAccentMat = new THREE.MeshStandardMaterial({ color: livery.accent, roughness: 0.18, metalness: 0.08 });
+  const legoVisorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.85, transparent: true, opacity: 0.62 });
+  const headCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.34, 16), legoYellowMat);
+  headCyl.position.set(0, 1.04, 0.0);
+  helmetGroup.add(headCyl);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.29, 18, 14), legoHelmMat);
+  helmet.scale.set(1.0, 0.96, 1.08);
+  helmet.position.set(0, 1.08, -0.01);
   helmetGroup.add(helmet);
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.14, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.05 })
-  );
-  visor.position.set(0, 1.09, 0.22);
+  const helmStripe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.56), legoAccentMat);
+  helmStripe.position.set(0, 1.29, -0.02);
+  helmetGroup.add(helmStripe);
+  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.16, 16, 1, true, -0.95, 1.9), legoVisorMat);
+  visor.position.set(0, 1.08, 0.02);
   helmetGroup.add(visor);
   group.add(helmetGroup);
 
@@ -649,14 +655,357 @@ const playerMesh = createF1Car3D(LIVERIES.ferrari, 'soft', true);
 scene.add(playerMesh);
 
 // 3D Ferrari Pit Crew (4 tire gunners + front/rear jack mechanics)
+// ============================================================
+// Authentic LEGO Minifigure Builder (used for Podium & Pit Crew!)
+// ============================================================
+let _legoFaceTex = null;
+function getLegoFaceTexture() {
+  if (_legoFaceTex) return _legoFaceTex;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 192;
+  const ctx = c.getContext('2d');
+  // Classic LEGO bright yellow background
+  ctx.fillStyle = '#fed201';
+  ctx.fillRect(0, 0, 256, 192);
+  // Happy curved eyebrows
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(88, 66, 22, Math.PI * 1.2, Math.PI * 1.82); ctx.stroke();
+  ctx.beginPath(); ctx.arc(168, 66, 22, Math.PI * 1.18, Math.PI * 1.8); ctx.stroke();
+  // Glossy round black dot eyes with white glint
+  [[88, 86], [168, 86]].forEach(([ex, ey]) => {
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.arc(ex, ey, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex + 5, ey - 5, 5, 0, Math.PI * 2); ctx.fill();
+  });
+  // Classic wide cheerful LEGO smile
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(128, 108, 48, Math.PI * 0.18, Math.PI * 0.82);
+  ctx.stroke();
+  // Rosy cheek dots
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+  ctx.beginPath(); ctx.ellipse(58, 118, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(198, 118, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _legoFaceTex = tex;
+  return tex;
+}
+
+function makeLegoSuitTexture(suitCss, accentCss, code, number) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  // Base racing suit
+  ctx.fillStyle = suitCss;
+  ctx.fillRect(0, 0, 256, 256);
+  // Subtle ABS plastic bevel sheen
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0.12)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.16)');
+  g.addColorStop(0.75, 'rgba(255,255,255,0.06)');
+  g.addColorStop(1, 'rgba(0,0,0,0.14)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  // Vertical racing stripe
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(108, 0, 40, 256);
+  ctx.fillStyle = accentCss || '#facc15';
+  ctx.fillRect(100, 0, 10, 256);
+  ctx.fillRect(146, 0, 10, 256);
+  // Collar & zipper V-neck
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(125, 0, 6, 230);
+  ctx.beginPath();
+  ctx.moveTo(76, 0); ctx.lineTo(180, 0); ctx.lineTo(128, 42); ctx.closePath();
+  ctx.fillStyle = '#0f172a';
+  ctx.fill();
+  ctx.fillStyle = '#fed201';
+  ctx.beginPath();
+  ctx.moveTo(96, 0); ctx.lineTo(160, 0); ctx.lineTo(128, 24); ctx.closePath();
+  ctx.fill();
+  // Team logo / chest badge
+  if (code) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(54, 62, 148, 52);
+    ctx.strokeStyle = accentCss || '#facc15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(54, 62, 148, 52);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(code, 128, 89);
+  }
+  // Driver number badge on torso
+  if (number) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.arc(128, 162, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(number), 128, 164);
+  }
+  // Racing belt across waist
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 214, 256, 42);
+  ctx.fillStyle = accentCss || '#facc15';
+  ctx.fillRect(98, 220, 60, 28);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createLegoMinifig({
+  suitColor = 0xdc0000,
+  suitCss = '#dc0000',
+  accentColor = 0xfacc15,
+  accentCss = '#facc15',
+  helmetColor = 0xffffff,
+  code = 'FER',
+  number = '16',
+  pose = 'idle',
+  withHelmet = true,
+  withTrophy = false,
+  scale = 1
+} = {}) {
+  const root = new THREE.Group();
+  // Glossy ABS plastic materials (real LEGO finish!)
+  const suitMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.18, metalness: 0.04 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.2, metalness: 0.06 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfed201, roughness: 0.18, metalness: 0.03 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.24, metalness: 0.05 });
+  const helmMat = new THREE.MeshStandardMaterial({ color: helmetColor, roughness: 0.14, metalness: 0.12 });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a, roughness: 0.06, metalness: 0.85, transparent: true, opacity: 0.44, side: THREE.DoubleSide
+  });
+
+  // 1. Classic LEGO Legs (square top, curved hip joint, block feet projecting forward)
+  [-0.215, 0.215].forEach(lx => {
+    const legGroup = new THREE.Group();
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.56, 0.34), suitMat);
+    leg.position.set(0, 0.38, -0.01);
+    leg.castShadow = true;
+    legGroup.add(leg);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.16, 0.44), darkMat);
+    foot.position.set(0, 0.08, 0.04);
+    foot.castShadow = true;
+    legGroup.add(foot);
+    const knee = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.35), darkMat);
+    knee.position.set(0, 0.28, -0.01);
+    legGroup.add(knee);
+    const hipRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.37, 16), suitMat);
+    hipRoll.rotation.z = Math.PI / 2;
+    hipRoll.position.set(0, 0.66, -0.01);
+    legGroup.add(hipRoll);
+    legGroup.position.x = lx;
+    root.add(legGroup);
+  });
+
+  // Center T-bar pelvis/waist piece
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.15, 0.36), darkMat);
+  pelvis.position.set(0, 0.78, -0.01);
+  pelvis.castShadow = true;
+  root.add(pelvis);
+  const crotch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.35), darkMat);
+  crotch.position.set(0, 0.64, -0.01);
+  root.add(crotch);
+
+  // 2. Iconic LEGO Trapezoid Torso (extruded with slight bevel)
+  const torsoShape = new THREE.Shape();
+  torsoShape.moveTo(-0.42, 0);
+  torsoShape.lineTo(0.42, 0);
+  torsoShape.lineTo(0.34, 0.68);
+  torsoShape.quadraticCurveTo(0.32, 0.74, 0.25, 0.74);
+  torsoShape.lineTo(-0.25, 0.74);
+  torsoShape.quadraticCurveTo(-0.32, 0.74, -0.34, 0.68);
+  torsoShape.closePath();
+  const torsoGeo = new THREE.ExtrudeGeometry(torsoShape, {
+    depth: 0.36, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.025, bevelSegments: 2
+  });
+  torsoGeo.translate(0, 0, -0.18);
+  const torso = new THREE.Mesh(torsoGeo, suitMat);
+  torso.position.set(0, 0.85, -0.01);
+  torso.castShadow = true;
+  root.add(torso);
+
+  // Printed racing suit front & back decals
+  const suitTex = makeLegoSuitTexture(suitCss, accentCss, code, number);
+  const suitDecalMat = new THREE.MeshStandardMaterial({ map: suitTex, roughness: 0.2, metalness: 0.03 });
+  const frontPrint = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.68), suitDecalMat);
+  frontPrint.position.set(0, 1.22, 0.215);
+  root.add(frontPrint);
+  const backPrint = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.64), suitDecalMat);
+  backPrint.position.set(0, 1.22, -0.235);
+  backPrint.rotation.y = Math.PI;
+  root.add(backPrint);
+
+  // 3. LEGO Arms (pivoting at shoulder) with iconic C-Shaped Claw Hands!
+  function buildArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.40, 1.46, -0.01);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), suitMat);
+    pivot.add(shoulder);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.36, 14), suitMat);
+    upper.position.set(side * 0.06, -0.19, 0.0);
+    upper.rotation.z = side * 0.18;
+    upper.castShadow = true;
+    pivot.add(upper);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), suitMat);
+    elbow.position.set(side * 0.095, -0.36, 0.01);
+    pivot.add(elbow);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.115, 0.30, 14), suitMat);
+    forearm.position.set(side * 0.095, -0.46, 0.09);
+    forearm.rotation.x = -0.52;
+    forearm.castShadow = true;
+    pivot.add(forearm);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.12, 10), yellowMat);
+    wrist.position.set(side * 0.095, -0.56, 0.16);
+    wrist.rotation.x = -0.52;
+    pivot.add(wrist);
+    const claw = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.044, 10, 18, Math.PI * 1.42), yellowMat);
+    claw.position.set(side * 0.095, -0.66, 0.22);
+    claw.rotation.y = Math.PI / 2;
+    claw.rotation.z = Math.PI * 0.80;
+    pivot.add(claw);
+    return pivot;
+  }
+  const armL = buildArm(-1);
+  const armR = buildArm(1);
+  if (pose === 'champion') {
+    armL.rotation.set(-0.32, 0, -2.58);
+    armR.rotation.set(-0.32, 0, 2.58);
+  } else if (pose === 'wave') {
+    armL.rotation.set(-0.18, 0, -0.22);
+    armR.rotation.set(-0.28, 0, 2.42);
+  } else if (pose === 'pit_gun' || pose === 'pit_jack') {
+    armL.rotation.set(-1.05, 0.18, 0);
+    armR.rotation.set(-1.05, -0.18, 0);
+  } else {
+    armL.rotation.set(-0.12, 0, -0.14);
+    armR.rotation.set(-0.12, 0, 0.14);
+  }
+  root.add(armL, armR);
+
+  // 4. Classic LEGO Neck + Glossy Yellow Cylindrical Head + Smiling Face
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.11, 16), yellowMat);
+  neck.position.set(0, 1.64, -0.01);
+  root.add(neck);
+
+  const headCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.44, 24), yellowMat);
+  headCyl.position.set(0, 1.91, -0.01);
+  headCyl.castShadow = true;
+  root.add(headCyl);
+  const headRimTop = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.04, 10, 24), yellowMat);
+  headRimTop.rotation.x = Math.PI / 2;
+  headRimTop.position.set(0, 2.13, -0.01);
+  root.add(headRimTop);
+  const headRimBot = headRimTop.clone();
+  headRimBot.position.y = 1.69;
+  root.add(headRimBot);
+
+  // Printed smiling LEGO face wrapped squarely onto the front (+Z)
+  const faceArc = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.298, 0.298, 0.36, 20, 1, true, -0.78, 1.56),
+    new THREE.MeshBasicMaterial({ map: getLegoFaceTexture() })
+  );
+  faceArc.position.set(0, 1.91, -0.01);
+  root.add(faceArc);
+
+  // Iconic LEGO top stud (hollow ring silhouette)
+  const studOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.13, 18), yellowMat);
+  studOuter.position.set(0, 2.20, -0.01);
+  root.add(studOuter);
+  const studHole = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.135, 16),
+    new THREE.MeshStandardMaterial({ color: 0xb88f00, roughness: 0.45 }));
+  studHole.position.set(0, 2.205, -0.01);
+  root.add(studHole);
+
+  // 5. Real LEGO F1 Racing Helmet (smiling face clearly visible behind tinted visor!)
+  if (withHelmet) {
+    const hGroup = new THREE.Group();
+    hGroup.position.set(0, 1.93, -0.01);
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.365, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      helmMat
+    );
+    shell.position.y = 0.03;
+    shell.castShadow = true;
+    hGroup.add(shell);
+    const backShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.355, 0.34, 0.36, 22, 1, false, 0.85, Math.PI * 2 - 1.7),
+      helmMat
+    );
+    backShell.position.y = -0.02;
+    hGroup.add(backShell);
+    const chin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.32, 0.12, 18, 1, true, -0.95, 1.9),
+      helmMat
+    );
+    chin.position.y = -0.17;
+    hGroup.add(chin);
+    const hStripe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.68), accentMat);
+    hStripe.position.set(0, 0.34, -0.03);
+    hGroup.add(hStripe);
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.368, 0.368, 0.22, 20, 1, true, -0.92, 1.84),
+      visorMat
+    );
+    visor.position.y = 0.0;
+    hGroup.add(visor);
+    const vRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.372, 0.372, 0.045, 20, 1, true, -0.96, 1.92),
+      darkMat
+    );
+    vRim.position.y = 0.11;
+    hGroup.add(vRim);
+    root.add(hGroup);
+  }
+
+  // 6. Optional Golden LEGO Trophy held high between champion's raised C-hands!
+  if (withTrophy) {
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.12 });
+    const tGroup = new THREE.Group();
+    const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.18, 18), darkMat);
+    tBase.position.y = 0.09;
+    tGroup.add(tBase);
+    const tBand = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.26, 0.05, 18), goldMat);
+    tBand.position.y = 0.12;
+    tGroup.add(tBand);
+    const tStem = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.10, 0.30, 14), goldMat);
+    tStem.position.y = 0.32;
+    tGroup.add(tStem);
+    const tCup = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.15, 0.44, 20), goldMat);
+    tCup.position.y = 0.64;
+    tCup.castShadow = true;
+    tGroup.add(tCup);
+    [-1, 1].forEach(side => {
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.032, 8, 14, Math.PI * 1.15), goldMat);
+      handle.position.set(side * 0.26, 0.66, 0);
+      handle.rotation.z = side > 0 ? -Math.PI * 0.55 : Math.PI * 0.45;
+      tGroup.add(handle);
+    });
+    tGroup.position.set(0, 2.38, 0.18);
+    root.add(tGroup);
+  }
+
+  root.scale.setScalar(scale);
+  root.userData = { armL, armR, pose };
+  return root;
+}
+
 const pitCrewGroup = new THREE.Group();
 pitCrewGroup.visible = false;
 const crewMechanics = [];
 function buildPitCrew() {
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0xdc0000, roughness: 0.35, metalness: 0.1 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 }); // classic LEGO yellow!
-  const helmMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-  const beltMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
   const gunMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.25 });
 
   const slots = [
@@ -669,67 +1018,25 @@ function buildPitCrew() {
   ];
 
   slots.forEach((s, i) => {
-    const m = new THREE.Group();
-
-    // LEGO block legs
-    [-0.14, 0.14].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.22), suitMat);
-      leg.position.set(lx, 0.24, 0);
-      leg.castShadow = true;
-      m.add(leg);
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.1, 0.28), beltMat);
-      boot.position.set(lx, 0.05, 0.03);
-      m.add(boot);
+    const m = createLegoMinifig({
+      suitColor: 0xdc0000,
+      suitCss: '#dc0000',
+      accentColor: 0xfacc15,
+      accentCss: '#facc15',
+      helmetColor: 0xffffff,
+      code: 'FER',
+      number: '16',
+      pose: i < 4 ? 'pit_gun' : 'pit_jack',
+      scale: 0.76
     });
 
-    // Hip / Belt
-    const hip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.26), beltMat);
-    hip.position.set(0, 0.52, 0);
-    m.add(hip);
-
-    // LEGO trapezoid torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.56, 0.28), suitMat);
-    torso.position.set(0, 0.86, 0);
-    torso.castShadow = true;
-    m.add(torso);
-
-    // Yellow Ferrari badge stripe on chest
-    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.3), skinMat);
-    chestStripe.position.set(0, 0.94, 0);
-    m.add(chestStripe);
-
-    // LEGO arms reaching forward with yellow hands
-    [-0.36, 0.36].forEach(ax => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.16), suitMat);
-      arm.position.set(ax, 0.88, 0.16);
-      arm.rotation.x = -Math.PI / 3;
-      m.add(arm);
-      const hand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), skinMat);
-      hand.position.set(ax, 0.78, 0.36);
-      m.add(hand);
-    });
-
-    // Classic LEGO yellow cylindrical head
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 14), skinMat);
-    head.position.set(0, 1.3, 0);
-    m.add(head);
-
-    // White racing helmet + dark visor + top stud
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), helmMat);
-    helmet.position.set(0, 1.36, 0);
-    m.add(helmet);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.12), beltMat);
-    visor.position.set(0, 1.34, 0.18);
-    m.add(visor);
-
-    // Tool: wheel gun or jack
     if (i < 4) {
-      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.46), gunMat);
-      gun.position.set(0, 0.74, 0.56);
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.56), gunMat);
+      gun.position.set(0, 1.02, 0.56);
       m.add(gun);
     } else {
-      const jack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.7), gunMat);
-      jack.position.set(0, 0.14, 0.55);
+      const jack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.10, 0.90), gunMat);
+      jack.position.set(0, 0.22, 0.65);
       m.add(jack);
     }
 
@@ -1053,6 +1360,7 @@ function build3DPodium(top3) {
   while (podium3D.children.length > 0) podium3D.remove(podium3D.children[0]);
   podium3D.position.set(car.x, 0, car.z);
   podium3D.rotation.y = car.angle;
+  podium3D.userData.drivers = [];
 
   // Podium floor platform
   const floor = new THREE.Mesh(
@@ -1089,96 +1397,37 @@ function build3DPodium(top3) {
     block.receiveShadow = true;
     podium3D.add(block);
 
-    // Detailed LEGO-style driver standing on podium
-    const dGroup = new THREE.Group();
-    const suit = new THREE.MeshStandardMaterial({ color: entry.colorHex, roughness: 0.35 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.3 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
-    const white = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+    // Raised LEGO brick studs on top of each podium block!
+    const studMat = new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.25, roughness: 0.22 });
+    [-0.9, -0.3, 0.3, 0.9].forEach(sx => {
+      [-0.75, 0, 0.75].forEach(sz => {
+        const pStud = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.10, 14), studMat);
+        pStud.position.set(s.x + sx, 0.25 + s.h + 0.05, sz);
+        podium3D.add(pStud);
+      });
+    });
 
-    // Legs & boots
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.44), dark);
-    legL.position.set(-0.24, 0.36, 0);
-    dGroup.add(legL);
-    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.44), dark);
-    legR.position.set(0.24, 0.36, 0);
-    dGroup.add(legR);
-
-    // Torso (trapezoid-like wide shoulders)
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.0, 0.56), suit);
-    body.position.y = 1.18;
-    body.castShadow = true;
-    dGroup.add(body);
-
-    // Racing stripe across chest
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.96, 0.59), white);
-    stripe.position.y = 1.18;
-    dGroup.add(stripe);
-
-    // Arms (P1 raises both arms high, P2/P3 wave cheerfully!)
-    const armGeo = new THREE.BoxGeometry(0.32, 0.85, 0.32);
-    const armL = new THREE.Mesh(armGeo, suit);
-    const armR = new THREE.Mesh(armGeo, suit);
-    if (s.rank === 0) {
-      armL.position.set(-0.72, 1.85, 0);
-      armL.rotation.z = 2.75;
-      armR.position.set(0.72, 1.85, 0);
-      armR.rotation.z = -2.75;
-    } else {
-      armL.position.set(-0.72, 1.28, 0);
-      armL.rotation.z = 0.25;
-      armR.position.set(0.72, 1.72, 0);
-      armR.rotation.z = -2.35;
-    }
-    dGroup.add(armL);
-    dGroup.add(armR);
-
-    // LEGO Hands
-    const handGeo = new THREE.SphereGeometry(0.18, 10, 10);
-    const handL = new THREE.Mesh(handGeo, skin);
-    const handR = new THREE.Mesh(handGeo, skin);
-    if (s.rank === 0) {
-      handL.position.set(-0.88, 2.26, 0);
-      handR.position.set(0.88, 2.26, 0);
-    } else {
-      handL.position.set(-0.82, 0.85, 0);
-      handR.position.set(1.0, 2.04, 0);
-    }
-    dGroup.add(handL);
-    dGroup.add(handR);
-
-    // LEGO Head + Stud on top
-    const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.56, 16), skin);
-    hd.position.y = 2.0;
-    dGroup.add(hd);
-    const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.18, 12), skin);
-    stud.position.y = 2.34;
-    dGroup.add(stud);
-
-    // Racing helmet shell & visor
-    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), suit);
-    helm.position.y = 2.06;
-    dGroup.add(helm);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.24), dark);
-    visor.position.set(0, 2.04, 0.3);
-    dGroup.add(visor);
-
-    dGroup.position.set(s.x, 0.25 + s.h, 0);
+    // Authentic LEGO Minifigure driver standing on the podium!
+    const liv = entry.livery || LIVERIES.ferrari;
+    const accentCss = '#' + liv.accent.toString(16).padStart(6, '0');
+    const dGroup = createLegoMinifig({
+      suitColor: entry.colorHex,
+      suitCss: entry.color,
+      accentColor: liv.accent,
+      accentCss,
+      helmetColor: liv.helmet,
+      code: liv.code,
+      number: liv.number,
+      pose: s.rank === 0 ? 'champion' : 'wave',
+      withHelmet: true,
+      withTrophy: s.rank === 0,
+      scale: 1.05
+    });
+    dGroup.position.set(s.x, 0.25 + s.h + 0.08, 0);
+    dGroup.userData.baseY = 0.25 + s.h + 0.08;
+    dGroup.userData.rank = s.rank;
     podium3D.add(dGroup);
-
-    // Golden Trophy for P1 winner!
-    if (s.rank === 0) {
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.12 });
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.2, 14), dark);
-      base.position.set(0, 2.65, 0.28);
-      dGroup.add(base);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.38, 12), goldMat);
-      stem.position.set(0, 2.9, 0.28);
-      dGroup.add(stem);
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.18, 0.58, 16), goldMat);
-      cup.position.set(0, 3.3, 0.28);
-      dGroup.add(cup);
-    }
+    podium3D.userData.drivers.push(dGroup);
 
     // Park the top 3 F1 cars right in front of the podium (Parc Fermé style!)
     if (entry.livery) {
@@ -1601,12 +1850,27 @@ function updateCamera() {
     camera.position.set(Math.sin(t) * 150, 72, Math.cos(t) * 150);
     camera.lookAt(0, 0, 0);
   } else if (mode === 'podium') {
-    const t = Math.sin(performance.now() * 0.0005) * 0.35;
+    const now = performance.now();
+    const t = Math.sin(now * 0.0005) * 0.35;
     const frontAng = car.angle + t;
-    const lookX = car.x + Math.sin(car.angle) * 1.8;
-    const lookZ = car.z + Math.cos(car.angle) * 1.8;
-    camera.position.set(car.x + Math.sin(frontAng) * 16.5, 6.8, car.z + Math.cos(frontAng) * 16.5);
-    camera.lookAt(lookX, 0.5, lookZ);
+    const lookX = car.x + Math.sin(car.angle) * 1.4;
+    const lookZ = car.z + Math.cos(car.angle) * 1.4;
+    camera.position.set(car.x + Math.sin(frontAng) * 15.2, 6.2, car.z + Math.cos(frontAng) * 15.2);
+    camera.lookAt(lookX, 1.8, lookZ);
+    // Joyful LEGO celebration bounce & waving animation!
+    if (podium3D.userData.drivers) {
+      podium3D.userData.drivers.forEach((d, idx) => {
+        const bounce = d.userData.rank === 0 ? Math.abs(Math.sin(now * 0.0055)) * 0.22 : Math.abs(Math.sin(now * 0.004 + idx)) * 0.09;
+        d.position.y = d.userData.baseY + bounce;
+        if (d.userData.pose === 'wave' && d.userData.armR) {
+          d.userData.armR.rotation.z = 2.42 + Math.sin(now * 0.008 + idx) * 0.28;
+        } else if (d.userData.pose === 'champion' && d.userData.armL && d.userData.armR) {
+          const sway = Math.sin(now * 0.006) * 0.1;
+          d.userData.armL.rotation.z = -2.58 + sway;
+          d.userData.armR.rotation.z = 2.58 - sway;
+        }
+      });
+    }
   } else if (mode === 'pit') {
     // Frame the LEGO Pit Crew nicely in the upper center above the bottom popup strip
     const sideAng = car.angle + 0.95 + Math.sin(performance.now() * 0.0006) * 0.22;
