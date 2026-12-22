@@ -714,53 +714,35 @@ h1 {
   box-shadow: 0 0 24px rgba(251, 191, 36, 0.85);
 }
 
-/* Realistic Gas Pedal */
+/* Realistic Gas Pedal (SVG image, no text) */
 .ctrl-btn.gas-pedal {
-  width: 108px;
+  width: 112px;
   height: 176px;
-  border-radius: 22px 22px 16px 16px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 11px;
-  padding: 16px 14px 12px;
-  background: linear-gradient(180deg, #334155 0%, #1e293b 65%, #0f172a 100%);
-  border: 5px solid #e2e8f0;
-  box-shadow: 0 12px 0 #020617, 0 16px 28px rgba(0,0,0,0.55);
+  border-radius: 22px;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   transform-origin: bottom center;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.55));
 }
 
-.ctrl-btn.gas-pedal .pedal-grip {
+.ctrl-btn.gas-pedal .pedal-svg {
   width: 100%;
-  height: 11px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #22c55e, #4ade80, #22c55e);
-  box-shadow: inset 0 2px 3px rgba(0,0,0,0.35);
-}
-
-.ctrl-btn.gas-pedal .pedal-label {
-  margin-top: 4px;
-  font-size: 1.05rem;
-  font-weight: 900;
-  color: #86efac;
-  letter-spacing: 0.5px;
-  line-height: 1;
+  height: 100%;
+  display: block;
 }
 
 .ctrl-btn.gas-pedal:active, .ctrl-btn.gas-pedal.pressed {
-  transform: perspective(300px) rotateX(18deg) translateY(7px) scale(0.97);
-  background: linear-gradient(180deg, #16a34a 0%, #15803d 70%, #14532d 100%);
-  border-color: #bbf7d0;
-  box-shadow: 0 4px 0 #052e16, 0 0 26px rgba(34, 197, 94, 0.85);
+  transform: perspective(300px) rotateX(22deg) translateY(6px) scale(0.96);
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 18px rgba(34, 197, 94, 0.95));
 }
 
-.ctrl-btn.gas-pedal:active .pedal-grip,
-.ctrl-btn.gas-pedal.pressed .pedal-grip {
-  background: #fef08a;
-}
-
-.ctrl-btn.gas-pedal:active .pedal-label,
-.ctrl-btn.gas-pedal.pressed .pedal-label {
-  color: #ffffff;
+.ctrl-btn.gas-pedal:active .pedal-svg rect[fill="#22c55e"],
+.ctrl-btn.gas-pedal.pressed .pedal-svg rect[fill="#22c55e"] {
+  fill: #fef08a;
 }
 
 @media (max-width: 640px) {
@@ -768,9 +750,7 @@ h1 {
   .ctrl-btn { width: 88px; height: 88px; font-size: 2.2rem; }
   .ctrl-btn.turbo { width: 84px; height: 84px; font-size: 1.9rem; }
   .ctrl-btn.turbo span { font-size: 0.8rem; }
-  .ctrl-btn.gas-pedal { width: 86px; height: 142px; gap: 8px; padding: 12px 10px 10px; }
-  .ctrl-btn.gas-pedal .pedal-grip { height: 9px; }
-  .ctrl-btn.gas-pedal .pedal-label { font-size: 0.9rem; }
+  .ctrl-btn.gas-pedal { width: 88px; height: 142px; padding: 4px; }
   .meter-bar { width: 64px; }
   h1 { font-size: 1.45rem; }
 }
