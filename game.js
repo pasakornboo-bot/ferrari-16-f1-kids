@@ -961,52 +961,154 @@ const podium3D = new THREE.Group();
 podium3D.visible = false;
 scene.add(podium3D);
 
+function makePodiumLabelTexture(numText, bgHex, fgHex) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(12, 12, 232, 232);
+  ctx.fillStyle = fgHex;
+  ctx.font = 'bold 150px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(numText, 128, 134);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function build3DPodium(top3) {
   while (podium3D.children.length > 0) podium3D.remove(podium3D.children[0]);
   podium3D.position.set(car.x, 0, car.z);
+  podium3D.rotation.y = car.angle;
+
+  // Podium floor platform
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(11.4, 0.25, 5.2),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+  );
+  floor.position.set(0, 0.12, 0);
+  floor.receiveShadow = true;
+  podium3D.add(floor);
 
   const stageDefs = [
-    { rank: 0, x: 0,    h: 2.2, color: 0xfacc15 }, // P1 Center (Gold)
-    { rank: 1, x: -3.2, h: 1.5, color: 0xcbd5e1 }, // P2 Left (Silver)
-    { rank: 2, x: 3.2,  h: 1.0, color: 0xd97706 }  // P3 Right (Bronze)
+    { rank: 0, x: 0,    h: 2.3, color: 0xfacc15, bg: '#eab308', fg: '#111827', num: '1' }, // P1 Center (Gold)
+    { rank: 1, x: -3.2, h: 1.55, color: 0xcbd5e1, bg: '#94a3b8', fg: '#0f172a', num: '2' }, // P2 Left (Silver)
+    { rank: 2, x: 3.2,  h: 1.05, color: 0xd97706, bg: '#b45309', fg: '#ffffff', num: '3' }  // P3 Right (Bronze)
   ];
 
   stageDefs.forEach(s => {
     const entry = top3[s.rank];
     if (!entry) return;
-    // Pedestal block
+
+    // Pedestal block with bold P1 / P2 / P3 number on front & back
+    const sideMat = new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.35, roughness: 0.35 });
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: makePodiumLabelTexture(s.num, s.bg, s.fg),
+      metalness: 0.25,
+      roughness: 0.4
+    });
     const block = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, s.h, 2.6),
-      new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.35, roughness: 0.35 })
+      new THREE.BoxGeometry(2.7, s.h, 2.5),
+      [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]
     );
-    block.position.set(s.x, s.h / 2, 0);
+    block.position.set(s.x, 0.25 + s.h / 2, 0);
     block.castShadow = true;
+    block.receiveShadow = true;
     podium3D.add(block);
 
-    // Cute LEGO-style driver standing on podium
+    // Detailed LEGO-style driver standing on podium
     const dGroup = new THREE.Group();
     const suit = new THREE.MeshStandardMaterial({ color: entry.colorHex, roughness: 0.35 });
-    const head = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.0, 0.5), suit);
-    body.position.y = 0.8;
+    const skin = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.3 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+
+    // Legs & boots
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.44), dark);
+    legL.position.set(-0.24, 0.36, 0);
+    dGroup.add(legL);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.44), dark);
+    legR.position.set(0.24, 0.36, 0);
+    dGroup.add(legR);
+
+    // Torso (trapezoid-like wide shoulders)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.0, 0.56), suit);
+    body.position.y = 1.18;
+    body.castShadow = true;
     dGroup.add(body);
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.6, 0.44), new THREE.MeshStandardMaterial({ color: 0x111827 }));
-    legs.position.y = 0.3;
-    dGroup.add(legs);
-    const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 14), head);
-    hd.position.y = 1.55;
+
+    // Racing stripe across chest
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.96, 0.59), white);
+    stripe.position.y = 1.18;
+    dGroup.add(stripe);
+
+    // Arms (P1 raises both arms high, P2/P3 wave cheerfully!)
+    const armGeo = new THREE.BoxGeometry(0.32, 0.85, 0.32);
+    const armL = new THREE.Mesh(armGeo, suit);
+    const armR = new THREE.Mesh(armGeo, suit);
+    if (s.rank === 0) {
+      armL.position.set(-0.72, 1.85, 0);
+      armL.rotation.z = 2.75;
+      armR.position.set(0.72, 1.85, 0);
+      armR.rotation.z = -2.75;
+    } else {
+      armL.position.set(-0.72, 1.28, 0);
+      armL.rotation.z = 0.25;
+      armR.position.set(0.72, 1.72, 0);
+      armR.rotation.z = -2.35;
+    }
+    dGroup.add(armL);
+    dGroup.add(armR);
+
+    // LEGO Hands
+    const handGeo = new THREE.SphereGeometry(0.18, 10, 10);
+    const handL = new THREE.Mesh(handGeo, skin);
+    const handR = new THREE.Mesh(handGeo, skin);
+    if (s.rank === 0) {
+      handL.position.set(-0.88, 2.26, 0);
+      handR.position.set(0.88, 2.26, 0);
+    } else {
+      handL.position.set(-0.82, 0.85, 0);
+      handR.position.set(1.0, 2.04, 0);
+    }
+    dGroup.add(handL);
+    dGroup.add(handR);
+
+    // LEGO Head + Stud on top
+    const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.56, 16), skin);
+    hd.position.y = 2.0;
     dGroup.add(hd);
-    dGroup.position.set(s.x, s.h, 0);
+    const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.18, 12), skin);
+    stud.position.y = 2.34;
+    dGroup.add(stud);
+
+    // Racing helmet shell & visor
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), suit);
+    helm.position.y = 2.06;
+    dGroup.add(helm);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.24), dark);
+    visor.position.set(0, 2.04, 0.3);
+    dGroup.add(visor);
+
+    dGroup.position.set(s.x, 0.25 + s.h, 0);
     podium3D.add(dGroup);
 
-    // Golden trophy for P1 winner!
+    // Golden Trophy for P1 winner!
     if (s.rank === 0) {
-      const cup = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.2, 0.9, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.15 })
-      );
-      cup.position.set(s.x + 0.78, s.h + 1.25, 0.35);
-      podium3D.add(cup);
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.12 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.2, 14), dark);
+      base.position.set(0, 2.65, 0.28);
+      dGroup.add(base);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.38, 12), goldMat);
+      stem.position.set(0, 2.9, 0.28);
+      dGroup.add(stem);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.18, 0.58, 16), goldMat);
+      cup.position.set(0, 3.3, 0.28);
+      dGroup.add(cup);
     }
   });
   podium3D.visible = true;
@@ -1412,9 +1514,10 @@ function updateCamera() {
     camera.position.set(Math.sin(t) * 150, 72, Math.cos(t) * 150);
     camera.lookAt(0, 0, 0);
   } else if (mode === 'podium') {
-    const t = performance.now() * 0.0006;
-    camera.position.set(car.x + Math.sin(t) * 11.5, 5.2, car.z + Math.cos(t) * 11.5);
-    camera.lookAt(car.x, 2.0, car.z);
+    const t = Math.sin(performance.now() * 0.00055) * 0.55;
+    const frontAng = car.angle + t;
+    camera.position.set(car.x + Math.sin(frontAng) * 11.2, 4.8, car.z + Math.cos(frontAng) * 11.2);
+    camera.lookAt(car.x, 2.1, car.z);
   } else if (mode === 'pit') {
     // Frame the LEGO Pit Crew nicely in the upper center above the bottom popup strip
     const sideAng = car.angle + 0.95 + Math.sin(performance.now() * 0.0006) * 0.22;
