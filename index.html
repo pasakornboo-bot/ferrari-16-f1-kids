@@ -1,11 +1,14 @@
+แถบซ้ายมือ
 <!DOCTYPE html>
 <html lang="th">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Ferrari #16 Junior F1 2026</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261223" />
 </head>
+
 <body>
   <div id="app">
     <canvas id="gameCanvas"></canvas>
@@ -33,14 +36,18 @@
           <span class="meter-icon" id="tireIcon">🔴</span>
           <div class="meter-col">
             <span class="meter-label">ยาง (<span id="tireName">Soft</span>)</span>
-            <div class="meter-bar"><div id="tireBar" class="meter-fill good"></div></div>
+            <div class="meter-bar">
+              <div id="tireBar" class="meter-fill good"></div>
+            </div>
           </div>
         </div>
         <div class="meter-box">
           <span class="meter-icon">🛡️</span>
           <div class="meter-col">
             <span class="meter-label">ตัวรถ</span>
-            <div class="meter-bar"><div id="healthBar" class="meter-fill good"></div></div>
+            <div class="meter-bar">
+              <div id="healthBar" class="meter-fill good"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -201,27 +208,28 @@
         <button id="btnGas" class="ctrl-btn gas-pedal" aria-label="คันเร่ง">
           <svg class="pedal-svg" viewBox="0 0 80 130" width="80" height="130" aria-hidden="true">
             <!-- Pedal mounting arm -->
-            <path d="M36 128 L38 92 L44 92 L46 128 Z" fill="#94a3b8" stroke="#0f172a" stroke-width="2"/>
+            <path d="M36 128 L38 92 L44 92 L46 128 Z" fill="#94a3b8" stroke="#0f172a" stroke-width="2" />
             <!-- Outer aluminum pedal plate -->
-            <rect x="14" y="8" width="52" height="104" rx="14" ry="14" fill="url(#pedalMetal)" stroke="#e2e8f0" stroke-width="3.5"/>
+            <rect x="14" y="8" width="52" height="104" rx="14" ry="14" fill="url(#pedalMetal)" stroke="#e2e8f0"
+              stroke-width="3.5" />
             <!-- Inner dark rubber pad -->
-            <rect x="21" y="16" width="38" height="88" rx="9" ry="9" fill="#0f172a"/>
+            <rect x="21" y="16" width="38" height="88" rx="9" ry="9" fill="#0f172a" />
             <!-- Rubber grip slots -->
-            <rect x="27" y="26" width="26" height="8" rx="4" fill="#22c55e"/>
-            <rect x="27" y="42" width="26" height="8" rx="4" fill="#22c55e"/>
-            <rect x="27" y="58" width="26" height="8" rx="4" fill="#22c55e"/>
-            <rect x="27" y="74" width="26" height="8" rx="4" fill="#22c55e"/>
-            <rect x="27" y="90" width="26" height="8" rx="4" fill="#475569"/>
+            <rect x="27" y="26" width="26" height="8" rx="4" fill="#22c55e" />
+            <rect x="27" y="42" width="26" height="8" rx="4" fill="#22c55e" />
+            <rect x="27" y="58" width="26" height="8" rx="4" fill="#22c55e" />
+            <rect x="27" y="74" width="26" height="8" rx="4" fill="#22c55e" />
+            <rect x="27" y="90" width="26" height="8" rx="4" fill="#475569" />
             <!-- Corner rivets -->
-            <circle cx="21" cy="14" r="2.2" fill="#475569"/>
-            <circle cx="59" cy="14" r="2.2" fill="#475569"/>
-            <circle cx="21" cy="106" r="2.2" fill="#475569"/>
-            <circle cx="59" cy="106" r="2.2" fill="#475569"/>
+            <circle cx="21" cy="14" r="2.2" fill="#475569" />
+            <circle cx="59" cy="14" r="2.2" fill="#475569" />
+            <circle cx="21" cy="106" r="2.2" fill="#475569" />
+            <circle cx="59" cy="106" r="2.2" fill="#475569" />
             <defs>
               <linearGradient id="pedalMetal" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#64748b"/>
-                <stop offset="50%" stop-color="#334155"/>
-                <stop offset="100%" stop-color="#1e293b"/>
+                <stop offset="0%" stop-color="#64748b" />
+                <stop offset="50%" stop-color="#334155" />
+                <stop offset="100%" stop-color="#1e293b" />
               </linearGradient>
             </defs>
           </svg>
@@ -231,6 +239,7 @@
   </div>
 
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-  <script src="game.js"></script>
+  <script src="game.js?v=20261223"></script>
 </body>
+
 </html>
