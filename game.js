@@ -411,42 +411,37 @@ function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   tCam.position.set(0, 1.48, -0.62);
   group.add(tCam);
 
-  // Realistic Sponsor Decals & Racing Number Plates (DoubleSide & offset outside bevels)
+  // Realistic Sponsor Decals & Racing Number Plates (DoubleSide, slightly raised boxes for guaranteed visibility)
   const sp = SPONSOR_MAP[livery.code] || { side: livery.code, sideBg: '#0f172a', sideFg: '#ffffff', wing: livery.name, wingBg: '#0f172a', wingFg: '#facc15' };
   const sideDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.side, sp.sideBg, sp.sideFg), side: THREE.DoubleSide });
   const numDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(livery.number, livery.css, '#ffffff'), side: THREE.DoubleSide });
   const wingDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.wing, sp.wingBg, sp.wingFg), side: THREE.DoubleSide });
 
-  // Sidepod sponsor panels (left & right — outside sculpted sidepod bevel)
+  // Sidepod sponsor panels (left & right — thick plate clearly outside sidepod body)
   [-1, 1].forEach(side => {
-    const spPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.42), sideDecalMat);
-    spPlate.position.set(side * 1.24, 0.58, -0.35);
-    spPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const spPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 1.65), sideDecalMat);
+    spPlate.position.set(side * 1.28, 0.62, -0.35);
     group.add(spPlate);
 
-    // Rear wing endplate sponsor decal
-    const wPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.38), wingDecalMat);
-    wPlate.position.set(side * 1.14, 1.06, -2.35);
-    wPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    // Rear wing endplate sponsor decal (thick plate clearly outside endplate)
+    const wPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.85), wingDecalMat);
+    wPlate.position.set(side * 1.18, 1.08, -2.35);
     group.add(wPlate);
   });
 
   // Nose cone racing number decal (floating cleanly above nose bevel)
-  const noseNum = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), numDecalMat);
-  noseNum.position.set(0, 0.90, 1.65);
-  noseNum.rotation.x = -Math.PI / 2 + 0.14;
+  const noseNum = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.68), numDecalMat);
+  noseNum.position.set(0, 0.94, 1.65);
+  noseNum.rotation.x = 0.14;
   group.add(noseNum);
 
   // Shark fin engine cover number plate (both sides)
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 1.05), bodyMat);
   fin.position.set(0, 1.24, -1.55);
   group.add(fin);
-  [-1, 1].forEach(side => {
-    const fNum = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.38), numDecalMat);
-    fNum.position.set(side * 0.055, 1.24, -1.55);
-    fNum.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
-    group.add(fNum);
-  });
+  const fNum = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.68), numDecalMat);
+  fNum.position.set(0, 1.24, -1.55);
+  group.add(fNum);
 
   // Angled double-wishbone carbon suspension arms
   [-1, 1].forEach(side => {
@@ -1191,6 +1186,7 @@ function build3DPodium(top3) {
 btnRaceAgain.addEventListener('click', () => {
   podiumOverlay.classList.add('hidden');
   podium3D.visible = false;
+  playerMesh.visible = true;
   loadTrack(selectedTrack);
   startLightsSequence();
 });
@@ -1198,12 +1194,14 @@ btnRaceAgain.addEventListener('click', () => {
 btnPodiumMenu.addEventListener('click', () => {
   podiumOverlay.classList.add('hidden');
   podium3D.visible = false;
+  playerMesh.visible = true;
   btnMenu.click();
 });
 
 function showPodium() {
   mode = 'podium';
   car.speed = 0;
+  playerMesh.visible = false;
   pitCrewGroup.visible = false;
   pitAlert.classList.add('hidden');
   podiumOverlay.classList.remove('hidden');
