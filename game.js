@@ -1459,3 +1459,19 @@ function loop(now) {
 renderTrackMenu();
 loadTrack(selectedTrack);
 requestAnimationFrame(loop);
+
+// Display live deployed version from version.json
+(function loadVersionBadge() {
+  const el = document.getElementById('versionBadge');
+  if (!el) return;
+  fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (data && data.version) {
+        el.textContent = `v${data.version}`;
+      }
+    })
+    .catch(() => {
+      // Fallback to static version text in index.html (e.g. file://)
+    });
+})();
