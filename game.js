@@ -282,6 +282,43 @@ const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
 // Sleek, Sculpted 3D F1 Car Builder (Smooth Extruded Aero Curves!)
+function makeDecalTexture(text, bg, fg, sub = '') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  if (bg && bg !== 'transparent') {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, 128);
+  }
+  ctx.fillStyle = fg;
+  ctx.font = sub ? 'bold 58px sans-serif' : '900 76px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, sub ? 52 : 66);
+  if (sub) {
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillStyle = fg;
+    ctx.fillText(sub, 128, 98);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SPONSOR_MAP = {
+  FER: { side: 'HP',       sideBg: '#0284c7', sideFg: '#ffffff', wing: 'Shell',    wingBg: '#facc15', wingFg: '#dc0000' },
+  RBR: { side: 'ORACLE',   sideBg: '#1e2959', sideFg: '#ef4444', wing: 'RED BULL', wingBg: '#ef4444', wingFg: '#facc15' },
+  MCL: { side: 'OKX',      sideBg: '#111827', sideFg: '#ffffff', wing: 'DP World', wingBg: '#f97316', wingFg: '#111827' },
+  MER: { side: 'PETRONAS', sideBg: '#0f766e', sideFg: '#ffffff', wing: 'INEOS',    wingBg: '#111827', wingFg: '#38bdf8' },
+  AMR: { side: 'aramco',   sideBg: '#065f46', sideFg: '#a3e635', wing: 'COGNIZANT',wingBg: '#064e3b', wingFg: '#ffffff' },
+  ALP: { side: 'BWT',      sideBg: '#f472b6', sideFg: '#ffffff', wing: 'CASTROL',  wingBg: '#0284c7', wingFg: '#ffffff' },
+  WIL: { side: 'KRAKEN',   sideBg: '#1d4ed8', sideFg: '#38bdf8', wing: 'DURACELL', wingBg: '#0f172a', wingFg: '#facc15' },
+  RB:  { side: 'VISA',     sideBg: '#1e3a8a', sideFg: '#ffffff', wing: 'CASH APP', wingBg: '#22c55e', wingFg: '#0f172a' },
+  HAA: { side: 'MONEYGRAM',sideBg: '#e2e8f0', sideFg: '#dc2626', wing: 'HAAS',     wingBg: '#111827', wingFg: '#ffffff' },
+  AUD: { side: 'AUDI',     sideBg: '#334155', sideFg: '#ef4444', wing: 'REVOLUT',  wingBg: '#0f172a', wingFg: '#ffffff' },
+  CAD: { side: 'CADILLAC', sideBg: '#1f2937', sideFg: '#facc15', wing: 'GM',       wingBg: '#0f172a', wingFg: '#facc15' }
+};
+
 function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   const group = new THREE.Group();
   const compColor = COMPOUNDS[compoundKey].color;
@@ -373,6 +410,43 @@ function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   const tCam = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.16), accentMat);
   tCam.position.set(0, 1.48, -0.62);
   group.add(tCam);
+
+  // Realistic Sponsor Decals & Racing Number Plates
+  const sp = SPONSOR_MAP[livery.code] || { side: livery.code, sideBg: '#0f172a', sideFg: '#ffffff', wing: livery.name, wingBg: '#0f172a', wingFg: '#facc15' };
+  const sideDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.side, sp.sideBg, sp.sideFg) });
+  const numDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(livery.number, livery.css, '#ffffff') });
+  const wingDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.wing, sp.wingBg, sp.wingFg) });
+
+  // Sidepod sponsor panels (left & right)
+  [-1, 1].forEach(side => {
+    const spPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.38), sideDecalMat);
+    spPlate.position.set(side * 1.13, 0.56, -0.45);
+    spPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(spPlate);
+
+    // Rear wing endplate sponsor decal
+    const wPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.34), wingDecalMat);
+    wPlate.position.set(side * 1.07, 1.05, -2.35);
+    wPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(wPlate);
+  });
+
+  // Nose cone racing number decal (top)
+  const noseNum = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), numDecalMat);
+  noseNum.position.set(0, 0.80, 1.65);
+  noseNum.rotation.x = -Math.PI / 2 + 0.14;
+  group.add(noseNum);
+
+  // Shark fin engine cover number plate (both sides)
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 1.05), bodyMat);
+  fin.position.set(0, 1.24, -1.55);
+  group.add(fin);
+  [-1, 1].forEach(side => {
+    const fNum = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.34), numDecalMat);
+    fNum.position.set(side * 0.04, 1.24, -1.55);
+    fNum.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(fNum);
+  });
 
   // Angled double-wishbone carbon suspension arms
   [-1, 1].forEach(side => {
