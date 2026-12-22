@@ -396,6 +396,43 @@ h1 {
   pointer-events: none;
 }
 
+/* Difficulty selector */
+.diff-select-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.diff-pill {
+  background: #f3f4f6;
+  border: 3px solid #e5e7eb;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #1f2937;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.12s, background 0.12s;
+}
+
+.diff-pill:hover { transform: translateY(-1px); }
+.diff-pill.easy.selected {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #14532d;
+}
+.diff-pill.medium.selected {
+  background: #fef9c3;
+  border-color: #ca8a04;
+  color: #713f12;
+}
+.diff-pill.hard.selected {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #7f1d1d;
+}
+
 /* Pre-race camera selector */
 .cam-select-row {
   display: flex;
