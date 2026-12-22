@@ -1,0 +1,1461 @@
+// Ferrari #16 Junior F1 2026 — 3D Edition (Three.js)
+// All 24 F1 2026 Circuits, smooth ribbon tracks, city/night street circuits,
+// detailed 3D F1 cars, and a true 3D Cockpit View with rotating steering wheel!
+
+const canvas = document.getElementById('gameCanvas');
+
+// UI elements
+const hud = document.getElementById('hud');
+const startScreen = document.getElementById('startScreen');
+const pitOverlay = document.getElementById('pitOverlay');
+const pitAlert = document.getElementById('pitAlert');
+const touchControls = document.getElementById('touchControls');
+const trackGrid = document.getElementById('trackGrid');
+
+const lapText = document.getElementById('lapText');
+const speedText = document.getElementById('speedText');
+const tireIcon = document.getElementById('tireIcon');
+const tireName = document.getElementById('tireName');
+const tireBar = document.getElementById('tireBar');
+const healthBar = document.getElementById('healthBar');
+const pitTireStatus = document.getElementById('pitTireStatus');
+const pitHealthStatus = document.getElementById('pitHealthStatus');
+const pitMessage = document.getElementById('pitMessage');
+
+const btnStart = document.getElementById('btnStart');
+const btnCamera = document.getElementById('btnCamera');
+const btnAutoDrive = document.getElementById('btnAutoDrive');
+const btnSound = document.getElementById('btnSound');
+const btnMenu = document.getElementById('btnMenu');
+const btnRepair = document.getElementById('btnRepair');
+const btnExitPit = document.getElementById('btnExitPit');
+const startLights = document.getElementById('startLights');
+const startLightText = document.getElementById('startLightText');
+const f1LightEls = document.querySelectorAll('.f1-light');
+const minimap = document.getElementById('minimap');
+const mctx = minimap.getContext('2d');
+const leaderboard = document.getElementById('leaderboard');
+const podiumOverlay = document.getElementById('podiumOverlay');
+const podiumResultText = document.getElementById('podiumResultText');
+const podiumStandings = document.getElementById('podiumStandings');
+const btnRaceAgain = document.getElementById('btnRaceAgain');
+const btnPodiumMenu = document.getElementById('btnPodiumMenu');
+let totalLaps = 3;
+
+// ============================================================
+// Audio Engine (Web Audio F1 V6 Hybrid + Turbo + Wind + Shift)
+// ============================================================
+let soundEnabled = true;
+let audioCtx = null;
+let engineOsc1 = null;
+let engineOsc2 = null;
+let engineGain = null;
+let engineFilter = null;
+let engineDistort = null;
+let windGain = null;
+let lastGear = 1;
+
+function makeDistortionCurve(amount = 18) {
+  const n = 256;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+function ensureAudio() {
+  if (!soundEnabled) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function playTone(freq, duration, type = 'sine', gainVal = 0.08, slideTo = null) {
+  const ac = ensureAudio();
+  if (!ac) return;
+  const now = ac.currentTime;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+  gain.gain.setValueAtTime(gainVal, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(gain);
+  gain.connect(ac.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playBumpSound() { playTone(125, 0.14, 'triangle', 0.14, 50); }
+function playTurboSound() { playTone(260, 0.28, 'sawtooth', 0.06, 820); }
+function playShiftPop() { playTone(95, 0.05, 'triangle', 0.05, 55); }
+function playTireGunSound() {
+  playTone(540, 0.09, 'sawtooth', 0.06, 1020);
+  setTimeout(() => playTone(700, 0.12, 'sawtooth', 0.06, 1240), 110);
+  setTimeout(() => playTone(920, 0.16, 'triangle', 0.08, 1360), 240);
+}
+function playRepairSound() {
+  playTone(440, 0.1, 'square', 0.05, 660);
+  setTimeout(() => playTone(660, 0.12, 'square', 0.05, 880), 120);
+  setTimeout(() => playTone(880, 0.18, 'sine', 0.08, 1175), 250);
+}
+function playLapSound() {
+  [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => playTone(n, 0.18, 'triangle', 0.09), i * 100));
+}
+
+function updateEngineSound() {
+  if (!soundEnabled || mode !== 'race') {
+    if (engineGain && audioCtx) engineGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+    if (windGain && audioCtx) windGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+    return;
+  }
+  const ac = audioCtx;
+  if (!ac || ac.state !== 'running') return;
+
+  if (!engineOsc1) {
+    engineOsc1 = ac.createOscillator();
+    engineOsc2 = ac.createOscillator();
+    engineDistort = ac.createWaveShaper();
+    engineFilter = ac.createBiquadFilter();
+    engineGain = ac.createGain();
+
+    engineOsc1.type = 'sawtooth';
+    engineOsc2.type = 'triangle';
+    engineDistort.curve = makeDistortionCurve(20);
+    engineFilter.type = 'lowpass';
+    engineFilter.frequency.value = 650;
+    engineGain.gain.value = 0.0001;
+
+    engineOsc1.connect(engineDistort);
+    engineOsc2.connect(engineDistort);
+    engineDistort.connect(engineFilter);
+    engineFilter.connect(engineGain);
+    engineGain.connect(ac.destination);
+
+    engineOsc1.start();
+    engineOsc2.start();
+
+    const bufSize = ac.sampleRate * 2;
+    const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = ac.createBufferSource();
+    noise.buffer = buf;
+    noise.loop = true;
+    const nFilter = ac.createBiquadFilter();
+    nFilter.type = 'bandpass';
+    nFilter.frequency.value = 700;
+    windGain = ac.createGain();
+    windGain.gain.value = 0.0001;
+    noise.connect(nFilter);
+    nFilter.connect(windGain);
+    windGain.connect(ac.destination);
+    noise.start();
+  }
+
+  const spdKmh = Math.abs(car.speed) * 0.92;
+  const spdNorm = Math.min(1.25, spdKmh / 300);
+  const gear = Math.min(8, Math.max(1, Math.floor(spdKmh / 38) + 1));
+  if (gear > lastGear && spdKmh > 40) playShiftPop();
+  lastGear = gear;
+
+  const gearCycle = (spdKmh % 38) / 38;
+  const baseFreq = 92 + spdNorm * 140 + gearCycle * 68 + (car.turboTimer > 0 ? 55 : 0);
+
+  engineOsc1.frequency.setTargetAtTime(baseFreq, ac.currentTime, 0.045);
+  engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, ac.currentTime, 0.045);
+  engineFilter.frequency.setTargetAtTime(480 + spdNorm * 1150, ac.currentTime, 0.06);
+  engineGain.gain.setTargetAtTime(0.02 + spdNorm * 0.032, ac.currentTime, 0.05);
+  if (windGain) windGain.gain.setTargetAtTime(spdNorm * 0.018, ac.currentTime, 0.08);
+}
+
+// ============================================================
+// All 24 Circuits of the 2026 F1 Calendar
+// decorType: 'trees' | 'sakura' | 'desert' | 'sea' | 'city' | 'sea_city' | 'night_city'
+// ============================================================
+const TRACKS = [
+  { id: 'australia', flag: '🇦🇺', name: 'Melbourne (ออสเตรเลีย)', desc: 'Albert Park ในเมืองริมทะเลสาบ', sky: 0x7dd3fc, grass: 0x2d6a4f, road: 0x334155, curbA: 0xdc0000, curbB: 0xffffff, decorType: 'city', roadWidth: 25,
+    points: [[-130,-50],[-40,-66],[60,-62],[135,-42],[160,-5],[118,22],[142,56],[75,70],[12,48],[-62,68],[-138,44],[-158,0]] },
+  { id: 'china', flag: '🇨🇳', name: 'Shanghai (เซี่ยงไฮ้)', desc: 'โค้งหอยทากอันเป็นเอกลักษณ์', sky: 0x93c5fd, grass: 0x3a7d5c, road: 0x374151, curbA: 0xdc2626, curbB: 0xfacc15, decorType: 'trees', roadWidth: 26,
+    points: [[-120,-62],[-10,-66],[95,-66],[160,-40],[150,-8],[115,0],[125,28],[40,42],[-60,40],[-130,68],[-165,24],[-140,-20]] },
+  { id: 'japan', flag: '🇯🇵', name: 'Suzuka (ซูซูกะ)', desc: 'โค้งตัว S สุดมันส์ ล้อมด้วยซากุระ', sky: 0xfbcfe8, grass: 0x40916c, road: 0x374151, curbA: 0xef4444, curbB: 0xffffff, decorType: 'sakura', roadWidth: 24,
+    points: [[-135,-48],[-55,-65],[10,-48],[68,-64],[148,-40],[162,10],[105,36],[48,14],[15,58],[-68,66],[-138,34],[-162,-12]] },
+  { id: 'bahrain', flag: '🇧🇭', name: 'Bahrain (บาห์เรน)', desc: 'สนามกลางทะเลทราย แสงไฟสวย', sky: 0x1e1b4b, grass: 0xa16207, road: 0x27272a, curbA: 0xdc2626, curbB: 0xffffff, decorType: 'desert', roadWidth: 26,
+    points: [[-135,-58],[10,-62],[140,-58],[162,-14],[105,12],[135,54],[45,68],[-10,32],[-78,64],[-152,32],[-162,-18]] },
+  { id: 'saudi', flag: '🇸🇦', name: 'Jeddah (เจดดาห์)', desc: 'สตรีทเซอร์กิตความเร็วสูงตอนกลางคืน', sky: 0x0f172a, grass: 0x1e293b, road: 0x27272a, curbA: 0x10b981, curbB: 0xffffff, decorType: 'night_city', roadWidth: 24,
+    points: [[-160,-30],[-90,-48],[-20,-34],[48,-52],[118,-36],[168,-12],[142,24],[72,18],[4,40],[-68,26],[-138,44],[-170,12]] },
+  { id: 'miami', flag: '🇺🇸', name: 'Miami (ไมอามี)', desc: 'สนามในเมืองสุดคึกคัก แดดจ้า', sky: 0x38bdf8, grass: 0x0e7490, road: 0x334155, curbA: 0xf43f5e, curbB: 0x2dd4bf, decorType: 'city', roadWidth: 25,
+    points: [[-140,-50],[-50,-64],[55,-60],[150,-48],[164,-12],[100,12],[138,54],[55,66],[-35,64],[-95,38],[-148,54],[-162,4]] },
+  { id: 'canada', flag: '🇨🇦', name: 'Montreal (แคนาดา)', desc: 'ทางตรงยาวบนเกาะกลางแม่น้ำ', sky: 0x7dd3fc, grass: 0x2d6a4f, road: 0x374151, curbA: 0xdc0000, curbB: 0xffffff, decorType: 'trees', roadWidth: 25,
+    points: [[-148,-40],[-72,-54],[30,-50],[128,-46],[168,-18],[146,24],[52,44],[-48,46],[-132,58],[-166,18]] },
+  { id: 'monaco', flag: '🇲🇨', name: 'Monaco (โมนาโก)', desc: 'สตรีทเซอร์กิตสุดหรูริมทะเล', sky: 0x60a5fa, grass: 0x0284c7, road: 0x334155, curbA: 0xe11d48, curbB: 0xffffff, decorType: 'sea_city', roadWidth: 23,
+    points: [[-125,-46],[-45,-62],[45,-56],[125,-42],[158,-8],[122,22],[65,12],[45,52],[-25,64],[-95,48],[-145,22],[-152,-18]] },
+  { id: 'barcelona', flag: '🇪🇸', name: 'Barcelona (บาร์เซโลนา)', desc: 'โค้งยาวท้าทายฝีมือ', sky: 0x7dd3fc, grass: 0x3f8f5c, road: 0x374151, curbA: 0xdc2626, curbB: 0xfacc15, decorType: 'trees', roadWidth: 25,
+    points: [[-132,-56],[0,-62],[125,-56],[160,-18],[122,26],[62,56],[-12,62],[-68,38],[-122,60],[-158,18],[-154,-24]] },
+  { id: 'austria', flag: '🇦🇹', name: 'Spielberg (ออสเตรีย)', desc: 'Red Bull Ring กลางขุนเขา', sky: 0x93c5fd, grass: 0x15803d, road: 0x374151, curbA: 0xef4444, curbB: 0xffffff, decorType: 'trees', roadWidth: 26,
+    points: [[-128,-56],[35,-64],[145,-34],[152,20],[88,60],[12,48],[-48,66],[-132,48],[-156,-6]] },
+  { id: 'britain', flag: '🇬🇧', name: 'Silverstone (อังกฤษ)', desc: 'สนามความเร็วสูง โค้งไหลลื่น', sky: 0x94a3b8, grass: 0x2d6a4f, road: 0x334155, curbA: 0xdc2626, curbB: 0xffffff, decorType: 'trees', roadWidth: 26,
+    points: [[-138,-48],[-62,-68],[28,-58],[112,-66],[162,-24],[140,26],[72,38],[44,68],[-44,62],[-108,34],[-154,18]] },
+  { id: 'belgium', flag: '🇧🇪', name: 'Spa (เบลเยียม)', desc: 'สนามยาวระดับตำนานกลางป่า', sky: 0x94a3b8, grass: 0x1b4332, road: 0x334155, curbA: 0xdc2626, curbB: 0xfacc15, decorType: 'trees', roadWidth: 25,
+    points: [[-155,-42],[-82,-64],[12,-70],[112,-58],[168,-12],[122,42],[44,68],[-18,38],[-88,64],[-152,28]] },
+  { id: 'hungary', flag: '🇭🇺', name: 'Budapest (ฮังการี)', desc: 'โค้งต่อเนื่องสนุกทุกจังหวะ', sky: 0x7dd3fc, grass: 0x3a7d5c, road: 0x374151, curbA: 0xef4444, curbB: 0x22c55e, decorType: 'trees', roadWidth: 24,
+    points: [[-132,-52],[-48,-66],[48,-58],[132,-48],[158,0],[112,38],[48,22],[12,62],[-68,66],[-132,38],[-158,-10]] },
+  { id: 'netherlands', flag: '🇳🇱', name: 'Zandvoort (เนเธอร์แลนด์)', desc: 'สนามริมทะเลทรายชายฝั่ง', sky: 0x60a5fa, grass: 0xd4a373, road: 0x334155, curbA: 0xf97316, curbB: 0xffffff, decorType: 'sea', roadWidth: 24,
+    points: [[-128,-52],[-35,-68],[62,-62],[142,-36],[156,14],[95,52],[22,32],[-38,66],[-118,52],[-156,8]] },
+  { id: 'monza', flag: '🇮🇹', name: 'Monza (มอนซา)', desc: 'สนามเหย้าเฟอร์รารี ทางตรงยาว!', sky: 0x87ceeb, grass: 0x2d6a4f, road: 0x363b42, curbA: 0xdc0000, curbB: 0xffffff, decorType: 'trees', roadWidth: 26,
+    points: [[-138,-56],[-12,-62],[132,-56],[166,-22],[152,28],[96,62],[24,52],[-44,64],[-128,58],[-166,18],[-162,-26]] },
+  { id: 'madrid', flag: '🇪🇸', name: 'Madrid 2026 (มาดริด)', desc: 'สนามใหม่ในเมืองปี 2026!', sky: 0x60a5fa, grass: 0x475569, road: 0x2d3748, curbA: 0xfacc15, curbB: 0xdc2626, decorType: 'city', roadWidth: 25,
+    points: [[-128,-58],[20,-62],[136,-58],[166,-16],[124,24],[144,64],[52,70],[-16,42],[-92,68],[-164,40],[-160,-22]] },
+  { id: 'baku', flag: '🇦🇿', name: 'Baku (บากู)', desc: 'สตรีทเซอร์กิตในเมือง ทางตรงยาวมาก', sky: 0x1e293b, grass: 0x334155, road: 0x27272a, curbA: 0x06b6d4, curbB: 0xef4444, decorType: 'night_city', roadWidth: 24,
+    points: [[-145,-48],[10,-52],[155,-48],[165,12],[95,20],[88,62],[-10,64],[-65,30],[-142,58],[-162,10]] },
+  { id: 'singapore', flag: '🇸🇬', name: 'Singapore (สิงคโปร์)', desc: 'การแข่งกลางคืนสุดอลังการกลางเมือง', sky: 0x090d16, grass: 0x1e293b, road: 0x262626, curbA: 0xef4444, curbB: 0xffffff, decorType: 'night_city', roadWidth: 24,
+    points: [[-136,-54],[-42,-62],[52,-54],[142,-44],[162,4],[116,46],[42,26],[2,64],[-76,62],[-136,42],[-160,-10]] },
+  { id: 'austin', flag: '🇺🇸', name: 'Austin (ออสติน)', desc: 'COTA โค้งหลากหลายกลางเนินเขา', sky: 0x60a5fa, grass: 0xb45309, road: 0x334155, curbA: 0xdc2626, curbB: 0xffffff, decorType: 'desert', roadWidth: 25,
+    points: [[-142,-46],[-62,-68],[22,-44],[88,-66],[156,-34],[148,18],[82,58],[12,64],[-48,32],[-112,62],[-158,20]] },
+  { id: 'mexico', flag: '🇲🇽', name: 'Mexico City (เม็กซิโก)', desc: 'สนามในเมืองและสเตเดียมสุดมันส์', sky: 0x60a5fa, grass: 0x475569, road: 0x334155, curbA: 0x16a34a, curbB: 0xef4444, decorType: 'city', roadWidth: 25,
+    points: [[-144,-46],[8,-52],[146,-46],[164,-4],[108,24],[124,62],[48,68],[-22,52],[-96,64],[-154,28]] },
+  { id: 'brazil', flag: '🇧🇷', name: 'São Paulo (บราซิล)', desc: 'Interlagos ขึ้นลงเนินสนุกมาก', sky: 0x7dd3fc, grass: 0x16a34a, road: 0x374151, curbA: 0x16a34a, curbB: 0xfacc15, decorType: 'trees', roadWidth: 25,
+    points: [[-128,-56],[-12,-68],[118,-52],[162,-12],[122,36],[54,66],[-18,40],[-72,66],[-142,38],[-158,-12]] },
+  { id: 'vegas', flag: '🇺🇸', name: 'Las Vegas (ลาสเวกัส)', desc: 'แข่งกลางคืนบนถนน The Strip!', sky: 0x050816, grass: 0x18181b, road: 0x262626, curbA: 0xec4899, curbB: 0x38bdf8, decorType: 'night_city', roadWidth: 26,
+    points: [[-155,-42],[-20,-48],[135,-44],[168,-4],[145,42],[20,48],[-110,44],[-162,18]] },
+  { id: 'qatar', flag: '🇶🇦', name: 'Lusail (กาตาร์)', desc: 'สนามกลางทะเลทรายใต้แสงสปอตไลท์', sky: 0x0f172a, grass: 0x92400e, road: 0x27272a, curbA: 0xe11d48, curbB: 0xffffff, decorType: 'desert', roadWidth: 26,
+    points: [[-136,-54],[18,-62],[142,-52],[164,-6],[122,44],[44,62],[-38,48],[-112,62],[-158,20],[-158,-22]] },
+  { id: 'abudhabi', flag: '🇦🇪', name: 'Abu Dhabi (อาบูดาบี)', desc: 'Yas Marina ริมน้ำและโรงแรมแสงสี', sky: 0x0f172a, grass: 0x1e293b, road: 0x27272a, curbA: 0x38bdf8, curbB: 0xdc2626, decorType: 'night_city', roadWidth: 25,
+    points: [[-144,-48],[-38,-60],[68,-54],[152,-36],[164,18],[95,54],[18,46],[-46,64],[-128,48],[-162,4]] }
+];
+
+const COMPOUNDS = {
+  soft:   { name: 'Soft',   color: 0xef4444, css: '#ef4444', icon: '🔴', maxSpeed: 315, wearRate: 1.8 },
+  medium: { name: 'Medium', color: 0xfacc15, css: '#facc15', icon: '🟡', maxSpeed: 295, wearRate: 1.1 },
+  hard:   { name: 'Hard',   color: 0xf8fafc, css: '#f8fafc', icon: '⚪', maxSpeed: 278, wearRate: 0.65 }
+};
+
+const LIVERIES = {
+  ferrari:  { code: 'FER', name: 'Ferrari',      number: '16', body: 0xdc0000, accent: 0xfacc15, wing: 0xdc0000, helmet: 0xffffff, css: '#dc0000' },
+  redbull:  { code: 'RBR', name: 'Red Bull',     number: '1',  body: 0x1e2959, accent: 0xfacc15, wing: 0xef4444, helmet: 0x0f172a, css: '#1e3a8a' },
+  mclaren:  { code: 'MCL', name: 'McLaren',      number: '4',  body: 0xf97316, accent: 0x38bdf8, wing: 0x111827, helmet: 0xfacc15, css: '#f97316' },
+  mercedes: { code: 'MER', name: 'Mercedes',     number: '63', body: 0xcbd5e1, accent: 0x14b8a6, wing: 0x14b8a6, helmet: 0x38bdf8, css: '#14b8a6' },
+  aston:    { code: 'AMR', name: 'Aston Martin', number: '14', body: 0x065f46, accent: 0xa3e635, wing: 0x065f46, helmet: 0x22c55e, css: '#059669' },
+  alpine:   { code: 'ALP', name: 'Alpine',       number: '10', body: 0x0284c7, accent: 0xf472b6, wing: 0xf472b6, helmet: 0x38bdf8, css: '#0284c7' },
+  williams: { code: 'WIL', name: 'Williams',     number: '23', body: 0x1d4ed8, accent: 0x38bdf8, wing: 0x0f172a, helmet: 0x60a5fa, css: '#2563eb' },
+  rb:       { code: 'RB',  name: 'Racing Bulls', number: '30', body: 0x2563eb, accent: 0xef4444, wing: 0xffffff, helmet: 0xf8fafc, css: '#3b82f6' },
+  haas:     { code: 'HAA', name: 'Haas',         number: '87', body: 0xe2e8f0, accent: 0xef4444, wing: 0x111827, helmet: 0xef4444, css: '#94a3b8' },
+  audi:     { code: 'AUD', name: 'Audi 2026',    number: '27', body: 0x475569, accent: 0xef4444, wing: 0xef4444, helmet: 0x94a3b8, css: '#64748b' },
+  cadillac: { code: 'CAD', name: 'Cadillac 2026',number: '11', body: 0x1f2937, accent: 0xfacc15, wing: 0x111827, helmet: 0xfacc15, css: '#eab308' }
+};
+
+// ============================================================
+// Three.js Scene Setup
+// ============================================================
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 700);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.0);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffffff, 1.35);
+sunLight.position.set(80, 140, 60);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 380;
+const sBound = 200;
+sunLight.shadow.camera.left = -sBound;
+sunLight.shadow.camera.right = sBound;
+sunLight.shadow.camera.top = sBound;
+sunLight.shadow.camera.bottom = -sBound;
+scene.add(sunLight);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+// Sleek, Sculpted 3D F1 Car Builder (Smooth Extruded Aero Curves!)
+function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
+  const group = new THREE.Group();
+  const compColor = COMPOUNDS[compoundKey].color;
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: livery.body, metalness: 0.65, roughness: 0.14 });
+  const carbonMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.3, roughness: 0.55 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: livery.accent, metalness: 0.45, roughness: 0.22 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: livery.wing, metalness: 0.5, roughness: 0.22 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+  const ringMat = new THREE.MeshBasicMaterial({ color: compColor });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.18 });
+
+  // Ground-effect sculpted carbon floor with tapered rear diffuser
+  const floorShape = new THREE.Shape();
+  floorShape.moveTo(-1.18, -2.55);
+  floorShape.lineTo(1.18, -2.55);
+  floorShape.lineTo(1.22, 0.9);
+  floorShape.quadraticCurveTo(0.95, 1.35, 0.52, 1.5);
+  floorShape.lineTo(-0.52, 1.5);
+  floorShape.quadraticCurveTo(-0.95, 1.35, -1.22, 0.9);
+  floorShape.closePath();
+  const floor = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(floorShape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 }),
+    carbonMat
+  );
+  floor.rotation.x = Math.PI / 2;
+  floor.position.y = 0.28;
+  floor.castShadow = true;
+  group.add(floor);
+
+  // Smooth aerodynamic side-profile monocoque & nose cone
+  const sideProfile = new THREE.Shape();
+  sideProfile.moveTo(-2.45, 0.28);
+  sideProfile.lineTo(2.9, 0.26);
+  sideProfile.quadraticCurveTo(3.45, 0.28, 3.25, 0.44);
+  sideProfile.quadraticCurveTo(2.1, 0.72, 0.85, 0.82);
+  sideProfile.lineTo(-0.25, 0.82);
+  sideProfile.quadraticCurveTo(-0.55, 1.34, -0.85, 1.36);
+  sideProfile.quadraticCurveTo(-1.6, 1.25, -2.35, 0.78);
+  sideProfile.closePath();
+  const mono = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(sideProfile, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.14, bevelSize: 0.08, bevelSegments: 3 }),
+    bodyMat
+  );
+  mono.rotation.y = -Math.PI / 2;
+  mono.position.x = 0.36;
+  mono.castShadow = true;
+  group.add(mono);
+
+  // Sculpted teardrop sidepods (left & right)
+  const podShape = new THREE.Shape();
+  podShape.moveTo(-1.45, 0);
+  podShape.quadraticCurveTo(-0.6, 0.54, 0.85, 0.48);
+  podShape.quadraticCurveTo(1.25, 0.38, 1.15, 0);
+  podShape.lineTo(-1.45, 0);
+  [-1, 1].forEach(side => {
+    const pod = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(podShape, { depth: 0.52, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.08, bevelSegments: 3 }),
+      bodyMat
+    );
+    pod.rotation.x = Math.PI / 2;
+    pod.rotation.z = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    pod.position.set(side * 0.52, 0.78, -0.35);
+    pod.castShadow = true;
+    group.add(pod);
+
+    // Sidepod dark air intake scoop
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.32, 0.16), carbonMat);
+    intake.position.set(side * 0.84, 0.56, 0.72);
+    group.add(intake);
+
+    // Sleek accent stripe along sidepod
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 1.9), accentMat);
+    stripe.position.set(side * 1.05, 0.62, -0.4);
+    group.add(stripe);
+
+    // Aerodynamic wing mirror
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.18), bodyMat);
+    mirror.position.set(side * 0.82, 1.02, 0.85);
+    group.add(mirror);
+  });
+
+  // Rounded airbox roll hoop & yellow T-cam
+  const airbox = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.42, 12), carbonMat);
+  airbox.rotation.x = Math.PI / 2;
+  airbox.position.set(0, 1.24, -0.68);
+  group.add(airbox);
+
+  const tCam = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.16), accentMat);
+  tCam.position.set(0, 1.48, -0.62);
+  group.add(tCam);
+
+  // Angled double-wishbone carbon suspension arms
+  [-1, 1].forEach(side => {
+    const fTop = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.045, 0.1), carbonMat);
+    fTop.position.set(side * 0.72, 0.62, 1.96);
+    fTop.rotation.z = -side * 0.16;
+    group.add(fTop);
+    const fBot = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.045, 0.1), carbonMat);
+    fBot.position.set(side * 0.72, 0.42, 1.96);
+    fBot.rotation.z = side * 0.1;
+    group.add(fBot);
+
+    const rArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.14), carbonMat);
+    rArm.position.set(side * 0.72, 0.52, -1.85);
+    group.add(rArm);
+  });
+
+  // Cockpit opening & Driver Helmet (hidden on player in driver view)
+  const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 1.2), carbonMat);
+  cockpit.position.set(0, 0.84, 0.12);
+  group.add(cockpit);
+
+  const helmetGroup = new THREE.Group();
+  const helmet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.28, 16, 16),
+    new THREE.MeshStandardMaterial({ color: livery.helmet, metalness: 0.35, roughness: 0.16 })
+  );
+  helmet.position.set(0, 1.07, 0.0);
+  helmetGroup.add(helmet);
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.14, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.05 })
+  );
+  visor.position.set(0, 1.09, 0.22);
+  helmetGroup.add(visor);
+  group.add(helmetGroup);
+
+  // Real 3D F1 Steering Wheel (visible inside Cockpit view!)
+  const wheelPivot = new THREE.Group();
+  wheelPivot.position.set(0, 0.98, 0.74);
+  const swBody = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.26, 0.06), carbonMat);
+  wheelPivot.add(swBody);
+  const swScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.12, 0.07),
+    new THREE.MeshBasicMaterial({ color: 0x0284c7 })
+  );
+  swScreen.position.set(0, 0.02, 0.01);
+  wheelPivot.add(swScreen);
+  [0x22c55e, 0x22c55e, 0xfacc15, 0xef4444, 0x3b82f6].forEach((col, i) => {
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.075), new THREE.MeshBasicMaterial({ color: col }));
+    led.position.set(-0.08 + i * 0.04, 0.1, 0.01);
+    wheelPivot.add(led);
+  });
+  [-0.22, 0.22].forEach(gx => {
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.07), wingMat);
+    grip.position.set(gx, 0, 0.01);
+    wheelPivot.add(grip);
+  });
+  if (isPlayer) group.add(wheelPivot);
+
+  // Halo protection bar
+  const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.052, 10, 22, Math.PI), carbonMat);
+  haloRing.rotation.x = Math.PI / 2;
+  haloRing.position.set(0, 1.2, 0.14);
+  group.add(haloRing);
+  const haloPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.5, 8), carbonMat);
+  haloPillar.position.set(0, 0.98, 0.58);
+  haloPillar.rotation.x = -0.35;
+  group.add(haloPillar);
+
+  // Swept Multi-element Front Wing + Endplates
+  const fWing = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.1, 0.62), carbonMat);
+  fWing.position.set(0, 0.2, 3.05);
+  fWing.castShadow = true;
+  group.add(fWing);
+  const fFlap = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.08, 0.24), wingMat);
+  fFlap.position.set(0, 0.28, 2.9);
+  fFlap.rotation.x = 0.22;
+  group.add(fFlap);
+  [-1.46, 1.46].forEach(ex => {
+    const endp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.72), wingMat);
+    endp.position.set(ex, 0.34, 3.02);
+    group.add(endp);
+  });
+
+  // Curved DRS Rear Wing + Swan-neck pillar + Blinking ERS Light
+  const rWing = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, 0.54), wingMat);
+  rWing.position.set(0, 1.26, -2.55);
+  rWing.rotation.x = -0.15;
+  rWing.castShadow = true;
+  group.add(rWing);
+  const rFlap = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.08, 0.24), accentMat);
+  rFlap.position.set(0, 1.4, -2.68);
+  rFlap.rotation.x = -0.25;
+  group.add(rFlap);
+  const rSupport = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.24), carbonMat);
+  rSupport.position.set(0, 0.75, -2.38);
+  group.add(rSupport);
+  [-1.1, 1.1].forEach(ex => {
+    const endp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.96, 0.66), carbonMat);
+    endp.position.set(ex, 0.94, -2.55);
+    group.add(endp);
+  });
+  const rainLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.24, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0xff2222 })
+  );
+  rainLight.position.set(0, 0.44, -2.68);
+  group.add(rainLight);
+
+  // 4 F1 Wheels with recessed rim hubs & compound sidewall rings
+  const makeWheel = (radius, width) => {
+    const wg = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.castShadow = true;
+    wg.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.02, 16), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    wg.add(rim);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.045, 8, 24), ringMat);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.x = width / 2 + 0.01;
+    wg.add(ring);
+    const ring2 = ring.clone();
+    ring2.position.x = -width / 2 - 0.01;
+    wg.add(ring2);
+    return wg;
+  };
+
+  const frontPivots = [];
+  [-1.34, 1.34].forEach(wx => {
+    const pivot = new THREE.Group();
+    pivot.position.set(wx, 0.48, 1.98);
+    pivot.add(makeWheel(0.48, 0.58));
+    group.add(pivot);
+    frontPivots.push(pivot);
+
+    const rearW = makeWheel(0.54, 0.74);
+    rearW.position.set(wx * 1.03, 0.54, -1.85);
+    group.add(rearW);
+  });
+
+  group.userData = { frontPivots, ringMat, rainLight, wheelPivot, helmetGroup };
+  return group;
+}
+
+// ============================================================
+// Smooth Continuous Ribbon Track Builder
+// ============================================================
+function createSmoothRibbon(samples, width, yOffset, mat, lateralOffset = 0) {
+  const n = samples.length;
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i <= n; i++) {
+    const p = samples[i % n];
+    const pNext = samples[(i + 1) % n];
+    const pPrev = samples[(i - 1 + n) % n];
+    const dx = pNext.x - pPrev.x;
+    const dz = pNext.z - pPrev.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dz / len;
+    const nz = -dx / len;
+    const cx = p.x + nx * lateralOffset;
+    const cz = p.z + nz * lateralOffset;
+    positions.push(cx - nx * width / 2, yOffset, cz - nz * width / 2);
+    positions.push(cx + nx * width / 2, yOffset, cz + nz * width / 2);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// ============================================================
+// Track & Game State
+// ============================================================
+let selectedTrack = TRACKS[14]; // Monza default
+let trackSamples = [];
+let pitBox = { x: 0, z: 0, angle: 0 };
+let mode = 'menu'; // 'menu' | 'race' | 'pit'
+let cameraMode = 'chase'; // 'chase' | 'driver' | 'top'
+let autoDrive = true;
+let lap = 1;
+let lastProgress = 0;
+let passedHalfway = false;
+let pitCooldown = 0;
+let hitCooldown = 0;
+let screenShake = 0;
+
+const car = {
+  x: 0, z: 0, angle: 0, speed: 0,
+  tire: 100, health: 100, compound: 'soft',
+  turboTimer: 0, steerVisual: 0
+};
+
+const playerMesh = createF1Car3D(LIVERIES.ferrari, 'soft', true);
+scene.add(playerMesh);
+
+// 3D Ferrari Pit Crew (4 tire gunners + front/rear jack mechanics)
+const pitCrewGroup = new THREE.Group();
+pitCrewGroup.visible = false;
+const crewMechanics = [];
+function buildPitCrew() {
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0xdc0000, roughness: 0.35, metalness: 0.1 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 }); // classic LEGO yellow!
+  const helmMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.25 });
+
+  const slots = [
+    { x: -2.15, z: 1.98,  startX: -4.4, startZ: 2.2 },  // front-left tire
+    { x:  2.15, z: 1.98,  startX:  4.4, startZ: 2.2 },  // front-right tire
+    { x: -2.15, z: -1.85, startX: -4.4, startZ: -2.1 }, // rear-left tire
+    { x:  2.15, z: -1.85, startX:  4.4, startZ: -2.1 }, // rear-right tire
+    { x:  0,    z: 4.1,   startX:  0,   startZ: 6.2 },  // front jack
+    { x:  0,    z: -3.6,  startX:  0,   startZ: -5.6 }  // rear jack
+  ];
+
+  slots.forEach((s, i) => {
+    const m = new THREE.Group();
+
+    // LEGO block legs
+    [-0.14, 0.14].forEach(lx => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.22), suitMat);
+      leg.position.set(lx, 0.24, 0);
+      leg.castShadow = true;
+      m.add(leg);
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.1, 0.28), beltMat);
+      boot.position.set(lx, 0.05, 0.03);
+      m.add(boot);
+    });
+
+    // Hip / Belt
+    const hip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.26), beltMat);
+    hip.position.set(0, 0.52, 0);
+    m.add(hip);
+
+    // LEGO trapezoid torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.56, 0.28), suitMat);
+    torso.position.set(0, 0.86, 0);
+    torso.castShadow = true;
+    m.add(torso);
+
+    // Yellow Ferrari badge stripe on chest
+    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.3), skinMat);
+    chestStripe.position.set(0, 0.94, 0);
+    m.add(chestStripe);
+
+    // LEGO arms reaching forward with yellow hands
+    [-0.36, 0.36].forEach(ax => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.16), suitMat);
+      arm.position.set(ax, 0.88, 0.16);
+      arm.rotation.x = -Math.PI / 3;
+      m.add(arm);
+      const hand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), skinMat);
+      hand.position.set(ax, 0.78, 0.36);
+      m.add(hand);
+    });
+
+    // Classic LEGO yellow cylindrical head
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 14), skinMat);
+    head.position.set(0, 1.3, 0);
+    m.add(head);
+
+    // White racing helmet + dark visor + top stud
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), helmMat);
+    helmet.position.set(0, 1.36, 0);
+    m.add(helmet);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.12), beltMat);
+    visor.position.set(0, 1.34, 0.18);
+    m.add(visor);
+
+    // Tool: wheel gun or jack
+    if (i < 4) {
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.46), gunMat);
+      gun.position.set(0, 0.74, 0.56);
+      m.add(gun);
+    } else {
+      const jack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.7), gunMat);
+      jack.position.set(0, 0.14, 0.55);
+      m.add(jack);
+    }
+
+    m.position.set(s.startX, 0, s.startZ);
+    m.lookAt(0, 0, 0);
+    m.userData = { targetX: s.x, targetZ: s.z, startX: s.startX, startZ: s.startZ, isJack: i >= 4 };
+    pitCrewGroup.add(m);
+    crewMechanics.push(m);
+  });
+  scene.add(pitCrewGroup);
+}
+buildPitCrew();
+let pitAnimTimer = 0;
+let tireChangeAnim = 0;
+
+let rivals = [];
+const keys = { left: false, right: false, up: false, down: false, turbo: false };
+
+function getNearestTrackInfo(x, z) {
+  let minDist = Infinity, nearestIdx = 0;
+  for (let i = 0; i < trackSamples.length; i++) {
+    const p = trackSamples[i];
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < minDist) { minDist = d; nearestIdx = i; }
+  }
+  return { dist: minDist, idx: nearestIdx, point: trackSamples[nearestIdx] };
+}
+
+function loadTrack(track) {
+  selectedTrack = track;
+
+  // Build silky smooth closed Catmull-Rom curve
+  const curvePts = track.points.map(pt => new THREE.Vector3(pt[0], 0, pt[1]));
+  const curve = new THREE.CatmullRomCurve3(curvePts, true, 'centripetal', 0.5);
+  const smoothPts = curve.getSpacedPoints(260);
+  trackSamples = smoothPts.slice(0, -1).map(v => ({ x: v.x, z: v.z }));
+
+  while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+  rivals.forEach(r => scene.remove(r.mesh));
+  rivals = [];
+
+  const isNight = track.decorType === 'night_city';
+  scene.background = new THREE.Color(track.sky);
+  scene.fog = new THREE.Fog(track.sky, isNight ? 90 : 120, isNight ? 280 : 340);
+  hemiLight.intensity = isNight ? 0.55 : 1.05;
+  sunLight.intensity = isNight ? 0.55 : 1.35;
+
+  // Ground plane
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(920, 920),
+    new THREE.MeshStandardMaterial({ color: track.grass, roughness: 0.94 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.05;
+  ground.receiveShadow = true;
+  worldGroup.add(ground);
+
+  const w = track.roadWidth;
+
+  // Smooth continuous road ribbon + curb ribbons + center dashed visual feel
+  worldGroup.add(createSmoothRibbon(trackSamples, w, 0.02, new THREE.MeshStandardMaterial({ color: track.road, roughness: 0.85 })));
+  worldGroup.add(createSmoothRibbon(trackSamples, 1.5, 0.06, new THREE.MeshStandardMaterial({ color: track.curbA, roughness: 0.6 }), -w / 2 - 0.6));
+  worldGroup.add(createSmoothRibbon(trackSamples, 1.5, 0.06, new THREE.MeshStandardMaterial({ color: track.curbB, roughness: 0.6 }), w / 2 + 0.6));
+
+  // Start / Finish Gantry Arch
+  const s0 = trackSamples[0];
+  const s1 = trackSamples[1];
+  const startAng = Math.atan2(s1.x - s0.x, s1.z - s0.z);
+  const archGroup = new THREE.Group();
+  archGroup.position.set(s0.x, 0, s0.z);
+  archGroup.rotation.y = startAng;
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  [-w / 2 - 1, w / 2 + 1].forEach(px => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.6, 11, 1.6), pillarMat);
+    pil.position.set(px, 5.5, 0);
+    archGroup.add(pil);
+  });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(w + 4, 2.2, 1.8), new THREE.MeshStandardMaterial({ color: 0xdc0000 }));
+  beam.position.set(0, 10.5, 0);
+  archGroup.add(beam);
+  worldGroup.add(archGroup);
+
+  // Glowing Pit Box beside the top straight
+  const pitIdx = 10;
+  const pp = trackSamples[pitIdx];
+  const pn = trackSamples[pitIdx + 1];
+  const pAng = Math.atan2(pn.x - pp.x, pn.z - pp.z);
+  const pnx = Math.cos(pAng), pnz = -Math.sin(pAng);
+  pitBox = { x: pp.x + pnx * (w * 0.62), z: pp.z + pnz * (w * 0.62), angle: pAng };
+  const pitPad = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 0.22, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.72 })
+  );
+  pitPad.position.set(pitBox.x, 0.1, pitBox.z);
+  pitPad.rotation.y = pAng;
+  worldGroup.add(pitPad);
+
+  const garage = new THREE.Mesh(
+    new THREE.BoxGeometry(5, 5.5, 16),
+    new THREE.MeshStandardMaterial({ color: 0xdc0000 })
+  );
+  garage.position.set(pitBox.x + pnx * 7.2, 2.75, pitBox.z + pnz * 7.2);
+  garage.rotation.y = pAng;
+  garage.castShadow = true;
+  worldGroup.add(garage);
+
+  // Scenery: City / Night City / Sea City / Sakura / Desert / Trees
+  const isCity = track.decorType === 'city' || track.decorType === 'night_city' || track.decorType === 'sea_city';
+  const count = isCity ? 85 : 65;
+  for (let i = 0; i < count; i++) {
+    const dx = (Math.random() - 0.5) * 440;
+    const dz = (Math.random() - 0.5) * 260;
+    if (getNearestTrackInfo(dx, dz).dist > w * 1.12) {
+      if (isCity) {
+        const h = 14 + Math.random() * 38;
+        const bw = 9 + Math.random() * 9;
+        const bCol = isNight ? (Math.random() > 0.5 ? 0x1e293b : 0x0f172a) : (Math.random() > 0.5 ? 0x475569 : 0x94a3b8);
+        const b = new THREE.Mesh(
+          new THREE.BoxGeometry(bw, h, bw),
+          new THREE.MeshStandardMaterial({ color: bCol, roughness: 0.5, metalness: 0.35 })
+        );
+        b.position.set(dx, h / 2, dz);
+        b.castShadow = !isNight;
+        worldGroup.add(b);
+        // Glowing city window strip
+        if (Math.random() > 0.25) {
+          const glowCol = isNight ? (Math.random() > 0.5 ? 0xfacc15 : 0x38bdf8) : 0xe0f2fe;
+          const win = new THREE.Mesh(
+            new THREE.BoxGeometry(bw + 0.15, h * 0.18, bw + 0.15),
+            new THREE.MeshBasicMaterial({ color: glowCol })
+          );
+          win.position.set(dx, h * 0.65, dz);
+          worldGroup.add(win);
+        }
+      } else if (track.decorType === 'sakura') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 4, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+        trunk.position.set(dx, 2, dz);
+        const top = new THREE.Mesh(new THREE.SphereGeometry(3.8, 10, 10), new THREE.MeshStandardMaterial({ color: 0xf472b6 }));
+        top.position.set(dx, 5.5, dz);
+        worldGroup.add(trunk, top);
+      } else if (track.decorType === 'desert') {
+        const dune = new THREE.Mesh(new THREE.ConeGeometry(8 + Math.random() * 6, 5 + Math.random() * 5, 8), new THREE.MeshStandardMaterial({ color: 0xb45309 }));
+        dune.position.set(dx, 2.5, dz);
+        worldGroup.add(dune);
+      } else if (track.decorType === 'sea') {
+        const buoy = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), new THREE.MeshStandardMaterial({ color: 0xe0f2fe }));
+        buoy.position.set(dx, 0.5, dz);
+        worldGroup.add(buoy);
+      } else {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 4, 6), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
+        trunk.position.set(dx, 2, dz);
+        const top = new THREE.Mesh(new THREE.ConeGeometry(3.6, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x1b4332 }));
+        top.position.set(dx, 7.2, dz);
+        worldGroup.add(trunk, top);
+      }
+    }
+  }
+
+  // Place Player Ferrari #16
+  car.x = s0.x;
+  car.z = s0.z;
+  car.angle = startAng;
+  car.speed = 0;
+  car.tire = 100;
+  car.health = 100;
+  car.turboTimer = 0;
+  lap = 1;
+  lastProgress = 0;
+  passedHalfway = false;
+  pitCooldown = 0;
+
+  // Spawn all 10 real 2026 F1 Rival Teams!
+  const rivalDefs = [
+    { key: 'redbull',  offsetIdx: 24, laneOffset: -6, baseSpeed: 39, compound: 'soft' },
+    { key: 'mclaren',  offsetIdx: 20, laneOffset:  6, baseSpeed: 38, compound: 'soft' },
+    { key: 'mercedes', offsetIdx: 16, laneOffset: -6, baseSpeed: 37, compound: 'medium' },
+    { key: 'aston',    offsetIdx: 13, laneOffset:  6, baseSpeed: 35, compound: 'medium' },
+    { key: 'alpine',   offsetIdx: 10, laneOffset: -6, baseSpeed: 34, compound: 'medium' },
+    { key: 'williams', offsetIdx: 8,  laneOffset:  6, baseSpeed: 33, compound: 'hard' },
+    { key: 'rb',       offsetIdx: 6,  laneOffset: -6, baseSpeed: 32, compound: 'soft' },
+    { key: 'haas',     offsetIdx: 4,  laneOffset:  6, baseSpeed: 31, compound: 'hard' },
+    { key: 'audi',     offsetIdx: 2,  laneOffset: -6, baseSpeed: 30, compound: 'medium' },
+    { key: 'cadillac', offsetIdx: 1,  laneOffset:  6, baseSpeed: 29, compound: 'hard' }
+  ];
+  rivals = rivalDefs.map(def => {
+    const liv = LIVERIES[def.key];
+    const mesh = createF1Car3D(liv, def.compound, false);
+    scene.add(mesh);
+    return {
+      mesh,
+      livery: liv,
+      progressIdx: def.offsetIdx,
+      lap: 1,
+      laneOffset: def.laneOffset,
+      baseSpeed: def.baseSpeed,
+      x: 0, z: 0, angle: startAng
+    };
+  });
+
+  syncPlayerMesh();
+  updateHUD();
+}
+
+function syncPlayerMesh() {
+  playerMesh.position.set(car.x, 0, car.z);
+  playerMesh.rotation.y = car.angle;
+  playerMesh.userData.frontPivots.forEach(p => { p.rotation.y = -car.steerVisual * 0.35; });
+  playerMesh.userData.wheelPivot.rotation.z = -car.steerVisual * 0.55;
+  playerMesh.userData.helmetGroup.visible = !(cameraMode === 'driver' && mode === 'race');
+  playerMesh.userData.ringMat.color.setHex(COMPOUNDS[car.compound].color);
+  const blink = Math.floor(performance.now() / 220) % 2 === 0;
+  playerMesh.userData.rainLight.material.color.setHex(blink ? 0xff2222 : 0x660000);
+}
+
+// ============================================================
+// UI & Input Bindings
+// ============================================================
+function renderTrackMenu() {
+  trackGrid.innerHTML = '';
+  TRACKS.forEach(t => {
+    const btn = document.createElement('button');
+    btn.className = 'track-btn' + (t.id === selectedTrack.id ? ' selected' : '');
+    btn.innerHTML = `<div class="track-flag">${t.flag}</div><div class="track-name">${t.name}</div><div class="track-desc">${t.desc}</div>`;
+    btn.addEventListener('click', () => {
+      selectedTrack = t;
+      loadTrack(t);
+      renderTrackMenu();
+      playTone(540, 0.08, 'triangle', 0.06);
+    });
+    trackGrid.appendChild(btn);
+  });
+}
+
+function openPitStop() {
+  mode = 'pit';
+  car.speed = 0;
+  pitAnimTimer = 0;
+  pitCrewGroup.position.set(car.x, 0, car.z);
+  pitCrewGroup.rotation.y = car.angle;
+  pitCrewGroup.visible = true;
+  pitMessage.textContent = '';
+  updatePitStatus();
+  pitOverlay.classList.remove('hidden');
+  pitAlert.classList.add('hidden');
+  playTone(600, 0.12, 'triangle', 0.08, 420);
+}
+
+function updatePitStatus() {
+  pitTireStatus.textContent = `${Math.round(car.tire)}% (${COMPOUNDS[car.compound].name})`;
+  pitHealthStatus.textContent = `${Math.round(car.health)}%`;
+}
+
+btnExitPit.addEventListener('click', () => {
+  pitOverlay.classList.add('hidden');
+  pitCrewGroup.visible = false;
+  mode = 'race';
+  pitCooldown = 3.5;
+  car.angle = pitBox.angle;
+  car.speed = 110;
+  playLapSound();
+});
+
+document.querySelectorAll('.tire-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    car.compound = btn.dataset.compound;
+    car.tire = 100;
+    tireChangeAnim = 1.1; // trigger active tire-change animation & car lift!
+    pitMessage.textContent = `เปลี่ยนยาง ${COMPOUNDS[car.compound].name} เรียบร้อย! 100% ✨`;
+    syncPlayerMesh();
+    updatePitStatus();
+    updateHUD();
+    playTireGunSound();
+  });
+});
+
+btnRepair.addEventListener('click', () => {
+  car.health = 100;
+  pitMessage.textContent = 'ซ่อมรถ Ferrari #16 ใหม่เอี่ยมแล้ว! 🛠️✨';
+  updatePitStatus();
+  updateHUD();
+  playRepairSound();
+});
+
+btnStart.addEventListener('click', () => {
+  ensureAudio();
+  loadTrack(selectedTrack);
+  startScreen.classList.add('hidden');
+  podiumOverlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  touchControls.classList.remove('hidden');
+  minimap.classList.remove('hidden');
+  leaderboard.classList.remove('hidden');
+  startLightsSequence();
+});
+
+// 3D Podium Ceremony Group (P1 / P2 / P3 stepped stage + trophy!)
+const podium3D = new THREE.Group();
+podium3D.visible = false;
+scene.add(podium3D);
+
+function build3DPodium(top3) {
+  while (podium3D.children.length > 0) podium3D.remove(podium3D.children[0]);
+  podium3D.position.set(car.x, 0, car.z);
+
+  const stageDefs = [
+    { rank: 0, x: 0,    h: 2.2, color: 0xfacc15 }, // P1 Center (Gold)
+    { rank: 1, x: -3.2, h: 1.5, color: 0xcbd5e1 }, // P2 Left (Silver)
+    { rank: 2, x: 3.2,  h: 1.0, color: 0xd97706 }  // P3 Right (Bronze)
+  ];
+
+  stageDefs.forEach(s => {
+    const entry = top3[s.rank];
+    if (!entry) return;
+    // Pedestal block
+    const block = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, s.h, 2.6),
+      new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.35, roughness: 0.35 })
+    );
+    block.position.set(s.x, s.h / 2, 0);
+    block.castShadow = true;
+    podium3D.add(block);
+
+    // Cute LEGO-style driver standing on podium
+    const dGroup = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: entry.colorHex, roughness: 0.35 });
+    const head = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.0, 0.5), suit);
+    body.position.y = 0.8;
+    dGroup.add(body);
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.6, 0.44), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+    legs.position.y = 0.3;
+    dGroup.add(legs);
+    const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 14), head);
+    hd.position.y = 1.55;
+    dGroup.add(hd);
+    dGroup.position.set(s.x, s.h, 0);
+    podium3D.add(dGroup);
+
+    // Golden trophy for P1 winner!
+    if (s.rank === 0) {
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.2, 0.9, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.15 })
+      );
+      cup.position.set(s.x + 0.78, s.h + 1.25, 0.35);
+      podium3D.add(cup);
+    }
+  });
+  podium3D.visible = true;
+}
+
+btnRaceAgain.addEventListener('click', () => {
+  podiumOverlay.classList.add('hidden');
+  podium3D.visible = false;
+  loadTrack(selectedTrack);
+  startLightsSequence();
+});
+
+btnPodiumMenu.addEventListener('click', () => {
+  podiumOverlay.classList.add('hidden');
+  podium3D.visible = false;
+  btnMenu.click();
+});
+
+function showPodium() {
+  mode = 'podium';
+  car.speed = 0;
+  pitCrewGroup.visible = false;
+  pitAlert.classList.add('hidden');
+  podiumOverlay.classList.remove('hidden');
+  playLapSound();
+  setTimeout(playLapSound, 450);
+
+  const standings = [
+    { name: 'Ferrari #16 (คุณ!)', color: '#dc0000', colorHex: 0xdc0000, score: lap + lastProgress },
+    ...rivals.map(r => ({
+      name: `${r.livery.name} #${r.livery.number}`,
+      color: r.livery.css,
+      colorHex: r.livery.body,
+      score: r.lap + r.progressIdx / trackSamples.length
+    }))
+  ].sort((a, b) => b.score - a.score);
+
+  build3DPodium(standings.slice(0, 3));
+
+  const medals = ['🥇', '🥈', '🥉'];
+  const playerRank = standings.findIndex(s => s.name.includes('คุณ')) + 1;
+  podiumResultText.textContent = playerRank === 1
+    ? 'สุดยอด! Ferrari #16 คว้าแชมป์อันดับ 1! 🎉'
+    : `เยี่ยมมาก! Ferrari #16 เข้าเส้นชัยอันดับที่ ${playerRank}!`;
+
+  podiumStandings.innerHTML = standings.slice(0, 3).map((s, idx) =>
+    `<div class="podium-row ${idx === 0 ? 'first' : ''}"><span>${medals[idx]} ${s.name}</span><span style="color:${s.color}">●</span></div>`
+  ).join('');
+}
+
+function updateLeaderboard() {
+  if (leaderboard.classList.contains('hidden') || trackSamples.length === 0) return;
+  const n = trackSamples.length;
+  const entries = [
+    { isPlayer: true, code: 'FER', number: '16', css: '#dc0000', score: lap + lastProgress },
+    ...rivals.map(r => ({
+      isPlayer: false,
+      code: r.livery.code,
+      number: r.livery.number,
+      css: r.livery.css,
+      score: r.lap + r.progressIdx / n
+    }))
+  ].sort((a, b) => b.score - a.score);
+
+  leaderboard.innerHTML = entries.map((e, idx) => {
+    if (e.isPlayer) {
+      return `<div class="lb-row player"><span class="lb-pos">${idx + 1}</span><span class="lb-ferrari-badge">🐎</span><span>${e.code} #${e.number}</span></div>`;
+    }
+    return `<div class="lb-row" style="border-left-color:${e.css}"><span class="lb-pos">${idx + 1}</span><span>${e.code} #${e.number}</span></div>`;
+  }).join('');
+}
+
+function drawMinimap() {
+  if (minimap.classList.contains('hidden') || trackSamples.length === 0) return;
+  const w = minimap.width, h = minimap.height;
+  mctx.clearRect(0, 0, w, h);
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  trackSamples.forEach(p => {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+  });
+  const pad = 16;
+  const scale = Math.min((w - pad * 2) / (maxX - minX || 1), (h - pad * 2) / (maxZ - minZ || 1));
+  const ox = (w - (maxX - minX) * scale) / 2 - minX * scale;
+  const oz = (h - (maxZ - minZ) * scale) / 2 - minZ * scale;
+
+  mctx.strokeStyle = '#94a3b8';
+  mctx.lineWidth = 5;
+  mctx.beginPath();
+  trackSamples.forEach((p, i) => {
+    const px = p.x * scale + ox, py = p.z * scale + oz;
+    if (i === 0) mctx.moveTo(px, py); else mctx.lineTo(px, py);
+  });
+  mctx.closePath();
+  mctx.stroke();
+
+  // Rival dots
+  const rCols = ['#3b82f6', '#f97316', '#14b8a6'];
+  rivals.forEach((r, idx) => {
+    mctx.fillStyle = rCols[idx % rCols.length];
+    mctx.beginPath();
+    mctx.arc(r.x * scale + ox, r.z * scale + oz, 4, 0, Math.PI * 2);
+    mctx.fill();
+  });
+
+  // Player Ferrari #16 dot
+  mctx.fillStyle = '#ef4444';
+  mctx.strokeStyle = '#ffffff';
+  mctx.lineWidth = 1.5;
+  mctx.beginPath();
+  mctx.arc(car.x * scale + ox, car.z * scale + oz, 5.5, 0, Math.PI * 2);
+  mctx.fill();
+  mctx.stroke();
+}
+
+let countdownTimers = [];
+function clearCountdown() {
+  countdownTimers.forEach(t => clearTimeout(t));
+  countdownTimers = [];
+  startLights.classList.add('hidden');
+  f1LightEls.forEach(el => el.classList.remove('red', 'go'));
+}
+
+function startLightsSequence() {
+  clearCountdown();
+  mode = 'countdown';
+  startLights.classList.remove('hidden');
+  startLightText.textContent = 'เตรียมพร้อม...';
+  f1LightEls.forEach((el, idx) => {
+    countdownTimers.push(setTimeout(() => {
+      el.classList.add('red');
+      playTone(440, 0.14, 'square', 0.06);
+    }, 450 + idx * 600));
+  });
+  // Lights out & GO!
+  countdownTimers.push(setTimeout(() => {
+    f1LightEls.forEach(el => { el.classList.remove('red'); el.classList.add('go'); });
+    startLightText.textContent = 'ไฟดับ! ไปเลย! 🏁';
+    mode = 'race';
+    playTone(880, 0.35, 'triangle', 0.1, 1175);
+  }, 450 + 5 * 600 + 550));
+  countdownTimers.push(setTimeout(() => {
+    startLights.classList.add('hidden');
+  }, 450 + 5 * 600 + 1650));
+}
+
+// Pre-race lap count selector pills
+document.querySelectorAll('.lap-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    totalLaps = parseInt(pill.dataset.laps, 10) || 3;
+    document.querySelectorAll('.lap-pill').forEach(p => p.classList.toggle('selected', p === pill));
+    playTone(540, 0.08, 'triangle', 0.06);
+  });
+});
+
+// Pre-race camera selector pills
+document.querySelectorAll('.cam-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    cameraMode = pill.dataset.cam;
+    document.querySelectorAll('.cam-pill').forEach(p => p.classList.toggle('selected', p === pill));
+    btnCamera.textContent = camLabels[cameraMode];
+    playTone(620, 0.08, 'triangle', 0.06);
+  });
+});
+
+btnMenu.addEventListener('click', () => {
+  clearCountdown();
+  mode = 'menu';
+  hud.classList.add('hidden');
+  pitAlert.classList.add('hidden');
+  pitOverlay.classList.add('hidden');
+  podiumOverlay.classList.add('hidden');
+  minimap.classList.add('hidden');
+  leaderboard.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  renderTrackMenu();
+});
+
+const camLabels = { chase: '🎥 ตามรถ 3D', driver: '🏎️ นักขับ 3D', tcam: '📺 มุม T-Cam', top: '🗺️ มุมสูง' };
+btnCamera.addEventListener('click', () => {
+  cameraMode = cameraMode === 'chase' ? 'driver' : cameraMode === 'driver' ? 'tcam' : cameraMode === 'tcam' ? 'top' : 'chase';
+  btnCamera.textContent = camLabels[cameraMode];
+  playTone(620, 0.08, 'triangle', 0.06);
+});
+
+btnAutoDrive.addEventListener('click', () => {
+  autoDrive = !autoDrive;
+  btnAutoDrive.classList.toggle('active', autoDrive);
+  btnAutoDrive.textContent = autoDrive ? '🚗 ออโต้' : '🚗 ขับเอง';
+});
+
+btnSound.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  btnSound.classList.toggle('active', soundEnabled);
+  btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+  if (e.key === 'c' || e.key === 'C') btnCamera.click();
+  if (e.code === 'Space') {
+    keys.turbo = true;
+    if (mode === 'race' && car.turboTimer <= 0) { car.turboTimer = 1.6; playTurboSound(); }
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+  if (e.code === 'Space') keys.turbo = false;
+});
+
+function bindControlButton(id, keyName, onPress = null) {
+  const el = document.getElementById(id);
+  const start = e => { e.preventDefault(); keys[keyName] = true; el.classList.add('pressed'); if (onPress) onPress(); };
+  const end = e => { e.preventDefault(); keys[keyName] = false; el.classList.remove('pressed'); };
+  el.addEventListener('mousedown', start);
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('mouseup', end);
+  el.addEventListener('mouseleave', end);
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+}
+
+bindControlButton('btnLeft', 'left');
+bindControlButton('btnRight', 'right');
+bindControlButton('btnGas', 'up');
+bindControlButton('btnTurbo', 'turbo', () => {
+  if (mode === 'race' && car.turboTimer <= 0) { car.turboTimer = 1.6; playTurboSound(); }
+});
+
+function setMeterColor(el, val) {
+  el.classList.remove('good', 'warn', 'bad');
+  el.classList.add(val > 55 ? 'good' : val > 28 ? 'warn' : 'bad');
+}
+
+function updateHUD() {
+  const comp = COMPOUNDS[car.compound];
+  lapText.textContent = `รอบ ${lap}`;
+  speedText.textContent = Math.round(car.speed * 0.92);
+  tireIcon.textContent = comp.icon;
+  tireName.textContent = comp.name;
+  tireBar.style.width = `${Math.max(0, car.tire)}%`;
+  healthBar.style.width = `${Math.max(0, car.health)}%`;
+  setMeterColor(tireBar, car.tire);
+  setMeterColor(healthBar, car.health);
+  pitAlert.classList.toggle('hidden', !(mode === 'race' && (car.tire < 38 || car.health < 50)));
+}
+
+// ============================================================
+// Simulation & Render Loop
+// ============================================================
+function updateRivals(dt) {
+  const n = trackSamples.length;
+  rivals.forEach(r => {
+    const prev = r.progressIdx;
+    r.progressIdx = (r.progressIdx + (r.baseSpeed / 4.2) * dt) % n;
+    if (r.progressIdx < prev) r.lap += 1;
+    const i0 = Math.floor(r.progressIdx);
+    const i1 = (i0 + 1) % n;
+    const ia = (i0 + 3) % n;
+    const t = r.progressIdx - i0;
+    const p0 = trackSamples[i0], p1 = trackSamples[i1], pa = trackSamples[ia];
+    const cx = p0.x + (p1.x - p0.x) * t;
+    const cz = p0.z + (p1.z - p0.z) * t;
+    const tAng = Math.atan2(pa.x - cx, pa.z - cz);
+    const nx = Math.cos(tAng), nz = -Math.sin(tAng);
+    r.x = cx + nx * r.laneOffset;
+    r.z = cz + nz * r.laneOffset;
+    r.angle = tAng;
+    r.mesh.position.set(r.x, 0, r.z);
+    r.mesh.rotation.y = r.angle;
+  });
+}
+
+function update(dt) {
+  if (mode === 'pit') {
+    pitAnimTimer += dt;
+    if (tireChangeAnim > 0) tireChangeAnim = Math.max(0, tireChangeAnim - dt);
+    const t = Math.min(1, pitAnimTimer * 2.2);
+    const lift = tireChangeAnim > 0 ? Math.sin((tireChangeAnim / 1.1) * Math.PI) * 0.42 : 0;
+    playerMesh.position.y = lift;
+    crewMechanics.forEach((m, idx) => {
+      const mx = m.userData.startX + (m.userData.targetX - m.userData.startX) * t;
+      const mz = m.userData.startZ + (m.userData.targetZ - m.userData.startZ) * t;
+      const bob = t >= 1
+        ? (tireChangeAnim > 0 ? Math.abs(Math.sin(pitAnimTimer * 22 + idx)) * 0.12 : Math.abs(Math.sin(pitAnimTimer * 5 + idx)) * 0.04)
+        : Math.abs(Math.sin(pitAnimTimer * 14 + idx)) * 0.18;
+      const lean = (tireChangeAnim > 0 && !m.userData.isJack) ? 0.22 + Math.sin(pitAnimTimer * 28 + idx) * 0.12 : 0;
+      m.position.set(mx, bob, mz);
+      m.rotation.x = lean;
+      m.lookAt(0, 0, m.userData.isJack ? 0 : mz);
+    });
+    // Rivals keep racing and can overtake you while you're in the Pit!
+    updateRivals(dt);
+    drawMinimap();
+    updateLeaderboard();
+    updateEngineSound();
+    return;
+  }
+  playerMesh.position.y = 0;
+  if (mode !== 'race') {
+    pitCrewGroup.visible = false;
+    updateEngineSound();
+    return;
+  }
+
+  if (pitCooldown > 0) pitCooldown -= dt;
+  if (hitCooldown > 0) hitCooldown -= dt;
+  if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 16);
+
+  const comp = COMPOUNDS[car.compound];
+  const tireGrip = 0.55 + 0.45 * (car.tire / 100);
+  const maxSpd = comp.maxSpeed * tireGrip + (car.turboTimer > 0 ? 115 : 0);
+  if (car.turboTimer > 0) car.turboTimer -= dt;
+
+  const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  car.steerVisual += (steerInput - car.steerVisual) * Math.min(1, dt * 10);
+  car.angle -= steerInput * 2.2 * dt * (car.speed >= 0 ? 1 : -1);
+
+  if (keys.down) car.speed = Math.max(-65, car.speed - 240 * dt);
+  else if (autoDrive || keys.up) car.speed += (maxSpd - car.speed) * Math.min(1, dt * 2.2);
+  else car.speed *= Math.pow(0.3, dt);
+
+  const worldScale = 0.19;
+  car.x += Math.sin(car.angle) * car.speed * worldScale * dt;
+  car.z += Math.cos(car.angle) * car.speed * worldScale * dt;
+
+  if (Math.abs(car.speed) > 40) car.tire = Math.max(5, car.tire - comp.wearRate * dt * (1 + Math.abs(steerInput) * 0.3));
+
+  const info = getNearestTrackInfo(car.x, car.z);
+  const maxOff = selectedTrack.roadWidth * 0.58;
+  const distToPit = Math.hypot(car.x - pitBox.x, car.z - pitBox.z);
+  if (info.dist > maxOff && distToPit > 16) {
+    const px = info.point.x - car.x, pz = info.point.z - car.z;
+    const len = Math.hypot(px, pz) || 1;
+    car.x += (px / len) * (info.dist - maxOff) * 0.9;
+    car.z += (pz / len) * (info.dist - maxOff) * 0.9;
+    car.speed *= 0.78;
+    if (car.health > 15 && hitCooldown <= 0) {
+      hitCooldown = 0.45;
+      car.health = Math.max(15, car.health - 4);
+      screenShake = 0.6;
+      playBumpSound();
+    }
+  }
+
+  updateRivals(dt);
+  rivals.forEach(r => {
+    const dx = car.x - r.x, dz = car.z - r.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0 && d < 3.6) {
+      const ov = 3.6 - d;
+      car.x += (dx / d) * ov * 0.8;
+      car.z += (dz / d) * ov * 0.8;
+      car.speed *= 0.86;
+      if (hitCooldown <= 0) {
+        hitCooldown = 0.55;
+        car.health = Math.max(15, car.health - 5);
+        screenShake = 0.85;
+        playBumpSound();
+      }
+    }
+  });
+
+  const progress = info.idx / trackSamples.length;
+  if (progress > 0.4 && progress < 0.6) passedHalfway = true;
+  if (passedHalfway && lastProgress > 0.8 && progress < 0.2) {
+    lap += 1;
+    passedHalfway = false;
+    if (lap > totalLaps) {
+      lap = totalLaps;
+      showPodium();
+      return;
+    }
+    playLapSound();
+  }
+  lastProgress = progress;
+
+  if (pitCooldown <= 0 && distToPit < 7.5) openPitStop();
+
+  syncPlayerMesh();
+  drawMinimap();
+  updateLeaderboard();
+  updateEngineSound();
+  updateHUD();
+}
+
+function updateCamera() {
+  const sinA = Math.sin(car.angle), cosA = Math.cos(car.angle);
+  const shx = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+  const shy = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+
+  if (mode === 'menu') {
+    const t = performance.now() * 0.00025;
+    camera.position.set(Math.sin(t) * 150, 72, Math.cos(t) * 150);
+    camera.lookAt(0, 0, 0);
+  } else if (mode === 'podium') {
+    const t = performance.now() * 0.0006;
+    camera.position.set(car.x + Math.sin(t) * 11.5, 5.2, car.z + Math.cos(t) * 11.5);
+    camera.lookAt(car.x, 2.0, car.z);
+  } else if (mode === 'pit') {
+    // Frame the LEGO Pit Crew nicely in the upper center above the bottom popup strip
+    const sideAng = car.angle + 0.95 + Math.sin(performance.now() * 0.0006) * 0.22;
+    camera.position.lerp(new THREE.Vector3(car.x + Math.sin(sideAng) * 8.6, 3.8, car.z + Math.cos(sideAng) * 8.6), 0.1);
+    camera.lookAt(car.x, -0.35, car.z);
+  } else if (cameraMode === 'driver') {
+    // Pulled back slightly inside the cockpit so the 3D steering wheel, Halo & front tires are clearly visible!
+    camera.position.set(car.x - sinA * 0.65 + shx, 1.56 + shy, car.z - cosA * 0.65);
+    camera.lookAt(car.x + sinA * 26, 0.88, car.z + cosA * 26);
+  } else if (cameraMode === 'tcam') {
+    // Higher & slightly further back F1 TV T-Cam view to see far ahead down the track!
+    camera.position.set(car.x - sinA * 2.1 + shx, 2.55 + shy, car.z - cosA * 2.1);
+    camera.lookAt(car.x + sinA * 42, 0.8, car.z + cosA * 42);
+  } else if (cameraMode === 'top') {
+    camera.position.set(car.x, 78, car.z + 18);
+    camera.lookAt(car.x, 0, car.z);
+  } else {
+    const targetX = car.x - sinA * 11.5 + shx;
+    const targetZ = car.z - cosA * 11.5;
+    camera.position.lerp(new THREE.Vector3(targetX, 5.2 + shy, targetZ), 0.14);
+    camera.lookAt(car.x + sinA * 10, 1.1, car.z + cosA * 10);
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  updateCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// Init
+renderTrackMenu();
+loadTrack(selectedTrack);
+requestAnimationFrame(loop);

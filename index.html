@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ferrari #16 Junior F1 2026</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="badge team-badge">
+          <span class="badge-num">16</span>
+          <span class="badge-label">FERRARI</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-icon">🏁</span>
+          <span id="lapText">รอบ 1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-icon">⚡</span>
+          <span id="speedText">0</span>
+          <span class="stat-unit">กม./ชม.</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="meter-box">
+          <span class="meter-icon" id="tireIcon">🔴</span>
+          <div class="meter-col">
+            <span class="meter-label">ยาง (<span id="tireName">Soft</span>)</span>
+            <div class="meter-bar"><div id="tireBar" class="meter-fill good"></div></div>
+          </div>
+        </div>
+        <div class="meter-box">
+          <span class="meter-icon">🛡️</span>
+          <div class="meter-col">
+            <span class="meter-label">ตัวรถ</span>
+            <div class="meter-bar"><div id="healthBar" class="meter-fill good"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btnCamera" class="icon-btn active" title="เปลี่ยนมุมมอง">🎥 ตามรถ 3D</button>
+        <button id="btnAutoDrive" class="icon-btn active" title="วิ่งอัตโนมัติ">🚗 ออโต้</button>
+        <button id="btnSound" class="icon-btn active" title="เปิด/ปิดเสียง">🔊</button>
+        <button id="btnMenu" class="icon-btn" title="เปลี่ยนสนาม">🗺️</button>
+      </div>
+    </div>
+
+    <!-- Pit Warning Banner -->
+    <div id="pitAlert" class="hidden">
+      🔧 เข้า PIT เพื่อซ่อม / เปลี่ยนยาง! ➡️
+    </div>
+
+    <!-- F1 Starting Lights Overlay -->
+    <div id="startLights" class="hidden">
+      <div class="lights-panel">
+        <span class="f1-light"></span>
+        <span class="f1-light"></span>
+        <span class="f1-light"></span>
+        <span class="f1-light"></span>
+        <span class="f1-light"></span>
+      </div>
+      <div id="startLightText" class="lights-text">เตรียมพร้อม...</div>
+    </div>
+
+    <!-- Start / Track Select Overlay -->
+    <div id="startScreen" class="overlay">
+      <div class="menu-card">
+        <div class="logo-row">
+          <div class="car-number-big">16</div>
+          <div>
+            <h1>Ferrari #16 F1 2026</h1>
+            <p class="subtitle">เกมขับรถ F1 สุดสนุก เล่นง่าย เข้า Pit ซ่อมรถและเปลี่ยนยางได้!</p>
+          </div>
+        </div>
+
+        <h2 class="section-title">เลือกสนามแข่งปี 2026</h2>
+        <div id="trackGrid" class="track-grid"></div>
+
+        <h2 class="section-title">เลือกจำนวนรอบแข่ง</h2>
+        <div id="lapSelectRow" class="cam-select-row">
+          <button class="lap-pill cam-pill" data-laps="1">1 รอบ</button>
+          <button class="lap-pill cam-pill selected" data-laps="3">3 รอบ</button>
+          <button class="lap-pill cam-pill" data-laps="5">5 รอบ</button>
+          <button class="lap-pill cam-pill" data-laps="10">10 รอบ</button>
+        </div>
+
+        <h2 class="section-title">เลือกมุมมองกล้อง</h2>
+        <div id="camSelectRow" class="cam-select-row">
+          <button class="cam-pill selected" data-cam="chase">🎥 ตามรถ 3D</button>
+          <button class="cam-pill" data-cam="driver">🏎️ นักขับ 3D</button>
+          <button class="cam-pill" data-cam="tcam">📺 มุม T-Cam</button>
+          <button class="cam-pill" data-cam="top">🗺️ มุมสูง</button>
+        </div>
+
+        <div class="start-actions">
+          <button id="btnStart" class="btn-primary">🚦 เริ่มแข่งเลย!</button>
+        </div>
+        <p class="controls-hint">
+          ใช้ปุ่ม ⬅️ ➡️ เลี้ยว &nbsp;|&nbsp; ⬆️ เร่ง &nbsp;|&nbsp; Space เทอร์โบ &nbsp;|&nbsp; หรือกดปุ่มบนหน้าจอ
+        </p>
+      </div>
+    </div>
+
+    <!-- Live Track Minimap -->
+    <canvas id="minimap" width="170" height="120" class="hidden"></canvas>
+
+    <!-- Live F1 Position Tower (Left Side) -->
+    <div id="leaderboard" class="hidden"></div>
+
+    <!-- Podium Celebration Overlay -->
+    <div id="podiumOverlay" class="overlay hidden">
+      <div class="podium-card">
+        <div class="podium-trophy">🏆</div>
+        <h2>จบการแข่งขันแล้ว! เก่งมาก!</h2>
+        <p id="podiumResultText" class="podium-sub">Ferrari #16 คว้าชัยชนะ!</p>
+        <div id="podiumStandings" class="podium-standings"></div>
+        <div class="podium-actions">
+          <button id="btnRaceAgain" class="btn-go">🏁 แข่งใหม่อีกครั้ง!</button>
+          <button id="btnPodiumMenu" class="btn-secondary">🗺️ เลือกสนามอื่น</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pit Stop Mini-Game Overlay -->
+    <div id="pitOverlay" class="overlay hidden">
+      <div class="pit-card">
+        <div class="pit-header">
+          <span class="pit-emoji">🔧🏁</span>
+          <div>
+            <h2>Pit Stop Ferrari #16!</h2>
+            <p>แตะปุ่มเพื่อเปลี่ยนยางและซ่อมรถได้เลย</p>
+          </div>
+        </div>
+
+        <div class="pit-status-row">
+          <div class="pit-stat">
+            <span>ยางปัจจุบัน:</span>
+            <strong id="pitTireStatus">100%</strong>
+          </div>
+          <div class="pit-stat">
+            <span>สภาพรถ:</span>
+            <strong id="pitHealthStatus">100%</strong>
+          </div>
+        </div>
+
+        <div class="pit-actions">
+          <div class="pit-group">
+            <h3>1. เปลี่ยนยาง (เลือกสีที่ชอบ!)</h3>
+            <div class="tire-buttons">
+              <button class="tire-btn soft" data-compound="soft">
+                <span class="tire-ring"></span>
+                <strong>Soft (แดง)</strong>
+                <small>เร็วสุด!</small>
+              </button>
+              <button class="tire-btn medium" data-compound="medium">
+                <span class="tire-ring"></span>
+                <strong>Medium (เหลือง)</strong>
+                <small>สมดุล</small>
+              </button>
+              <button class="tire-btn hard" data-compound="hard">
+                <span class="tire-ring"></span>
+                <strong>Hard (ขาว)</strong>
+                <small>ทนสุด!</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="pit-group">
+            <h3>2. ซ่อมแซมส่วนที่เสียหาย</h3>
+            <button id="btnRepair" class="repair-btn">
+              🛠️ ซ่อมตัวรถและปีกหน้า!
+            </button>
+          </div>
+        </div>
+
+        <div class="pit-message" id="pitMessage"></div>
+
+        <button id="btnExitPit" class="btn-go">🟢 ออกแข่งต่อเลย!</button>
+      </div>
+    </div>
+
+    <!-- Touch / On-screen Controls -->
+    <div id="touchControls" class="hidden">
+      <div class="touch-left">
+        <button id="btnLeft" class="ctrl-btn" aria-label="เลี้ยวซ้าย">⬅️</button>
+        <button id="btnRight" class="ctrl-btn" aria-label="เลี้ยวขวา">➡️</button>
+      </div>
+      <div class="touch-right">
+        <button id="btnTurbo" class="ctrl-btn turbo" aria-label="เทอร์โบ">🚀</button>
+        <button id="btnGas" class="ctrl-btn gas" aria-label="เร่งความเร็ว">⬆️</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
