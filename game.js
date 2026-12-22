@@ -1179,6 +1179,17 @@ function build3DPodium(top3) {
       cup.position.set(0, 3.3, 0.28);
       dGroup.add(cup);
     }
+
+    // Park the top 3 F1 cars right in front of the podium (Parc Fermé style!)
+    if (entry.livery) {
+      const parkedCar = createF1Car3D(entry.livery, 'soft', false);
+      parkedCar.scale.setScalar(0.85);
+      const carZ = s.rank === 0 ? 5.6 : 4.9;
+      const carX = s.rank === 0 ? 0 : (s.rank === 1 ? -3.8 : 3.8);
+      parkedCar.position.set(carX, 0, carZ);
+      parkedCar.rotation.y = s.rank === 0 ? 0 : (s.rank === 1 ? 0.22 : -0.22);
+      podium3D.add(parkedCar);
+    }
   });
   podium3D.visible = true;
 }
@@ -1187,6 +1198,7 @@ btnRaceAgain.addEventListener('click', () => {
   podiumOverlay.classList.add('hidden');
   podium3D.visible = false;
   playerMesh.visible = true;
+  rivals.forEach(r => { if (r.mesh) r.mesh.visible = true; });
   loadTrack(selectedTrack);
   startLightsSequence();
 });
@@ -1195,6 +1207,7 @@ btnPodiumMenu.addEventListener('click', () => {
   podiumOverlay.classList.add('hidden');
   podium3D.visible = false;
   playerMesh.visible = true;
+  rivals.forEach(r => { if (r.mesh) r.mesh.visible = true; });
   btnMenu.click();
 });
 
@@ -1202,6 +1215,7 @@ function showPodium() {
   mode = 'podium';
   car.speed = 0;
   playerMesh.visible = false;
+  rivals.forEach(r => { if (r.mesh) r.mesh.visible = false; });
   pitCrewGroup.visible = false;
   pitAlert.classList.add('hidden');
   podiumOverlay.classList.remove('hidden');
@@ -1209,11 +1223,12 @@ function showPodium() {
   setTimeout(playLapSound, 450);
 
   const standings = [
-    { name: 'Ferrari #16 (คุณ!)', color: '#dc0000', colorHex: 0xdc0000, score: lap + lastProgress },
+    { name: 'Ferrari #16 (คุณ!)', color: '#dc0000', colorHex: 0xdc0000, livery: LIVERIES.ferrari, score: lap + lastProgress },
     ...rivals.map(r => ({
       name: `${r.livery.name} #${r.livery.number}`,
       color: r.livery.css,
       colorHex: r.livery.body,
+      livery: r.livery,
       score: r.lap + r.progressIdx / trackSamples.length
     }))
   ].sort((a, b) => b.score - a.score);
@@ -1586,10 +1601,12 @@ function updateCamera() {
     camera.position.set(Math.sin(t) * 150, 72, Math.cos(t) * 150);
     camera.lookAt(0, 0, 0);
   } else if (mode === 'podium') {
-    const t = Math.sin(performance.now() * 0.00055) * 0.55;
+    const t = Math.sin(performance.now() * 0.0005) * 0.42;
     const frontAng = car.angle + t;
-    camera.position.set(car.x + Math.sin(frontAng) * 11.2, 4.8, car.z + Math.cos(frontAng) * 11.2);
-    camera.lookAt(car.x, 2.1, car.z);
+    const lookX = car.x + Math.sin(car.angle) * 2.2;
+    const lookZ = car.z + Math.cos(car.angle) * 2.2;
+    camera.position.set(car.x + Math.sin(frontAng) * 15.8, 6.2, car.z + Math.cos(frontAng) * 15.8);
+    camera.lookAt(lookX, 1.9, lookZ);
   } else if (mode === 'pit') {
     // Frame the LEGO Pit Crew nicely in the upper center above the bottom popup strip
     const sideAng = car.angle + 0.95 + Math.sin(performance.now() * 0.0006) * 0.22;
