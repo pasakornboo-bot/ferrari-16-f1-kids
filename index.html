@@ -104,7 +104,7 @@
           <button id="btnStart" class="btn-primary">🚦 เริ่มแข่งเลย!</button>
         </div>
         <p class="controls-hint">
-          ใช้ปุ่ม ⬅️ ➡️ เลี้ยว &nbsp;|&nbsp; ⬆️ เร่ง &nbsp;|&nbsp; Space เทอร์โบ &nbsp;|&nbsp; หรือกดปุ่มบนหน้าจอ
+          ใช้ปุ่ม ⬅️ ➡️ เลี้ยว &nbsp;|&nbsp; เหยียบแป้นคันเร่ง (หรือ ⬆️) &nbsp;|&nbsp; Space เทอร์โบ
         </p>
       </div>
     </div>
@@ -190,12 +190,18 @@
     <!-- Touch / On-screen Controls -->
     <div id="touchControls" class="hidden">
       <div class="touch-left">
-        <button id="btnLeft" class="ctrl-btn" aria-label="เลี้ยวซ้าย">⬅️</button>
-        <button id="btnRight" class="ctrl-btn" aria-label="เลี้ยวขวา">➡️</button>
+        <button id="btnLeft" class="ctrl-btn steer-btn" aria-label="เลี้ยวซ้าย">⬅️</button>
+        <button id="btnRight" class="ctrl-btn steer-btn" aria-label="เลี้ยวขวา">➡️</button>
       </div>
       <div class="touch-right">
-        <button id="btnTurbo" class="ctrl-btn turbo" aria-label="เทอร์โบ">🚀</button>
-        <button id="btnGas" class="ctrl-btn gas" aria-label="เร่งความเร็ว">⬆️</button>
+        <button id="btnTurbo" class="ctrl-btn turbo" aria-label="เทอร์โบ">🚀<span>เทอร์โบ</span></button>
+        <button id="btnGas" class="ctrl-btn gas-pedal" aria-label="คันเร่ง">
+          <span class="pedal-grip"></span>
+          <span class="pedal-grip"></span>
+          <span class="pedal-grip"></span>
+          <span class="pedal-grip"></span>
+          <span class="pedal-label">คันเร่ง</span>
+        </button>
       </div>
     </div>
   </div>
