@@ -411,29 +411,29 @@ function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   tCam.position.set(0, 1.48, -0.62);
   group.add(tCam);
 
-  // Realistic Sponsor Decals & Racing Number Plates
+  // Realistic Sponsor Decals & Racing Number Plates (DoubleSide & offset outside bevels)
   const sp = SPONSOR_MAP[livery.code] || { side: livery.code, sideBg: '#0f172a', sideFg: '#ffffff', wing: livery.name, wingBg: '#0f172a', wingFg: '#facc15' };
-  const sideDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.side, sp.sideBg, sp.sideFg) });
-  const numDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(livery.number, livery.css, '#ffffff') });
-  const wingDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.wing, sp.wingBg, sp.wingFg) });
+  const sideDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.side, sp.sideBg, sp.sideFg), side: THREE.DoubleSide });
+  const numDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(livery.number, livery.css, '#ffffff'), side: THREE.DoubleSide });
+  const wingDecalMat = new THREE.MeshBasicMaterial({ map: makeDecalTexture(sp.wing, sp.wingBg, sp.wingFg), side: THREE.DoubleSide });
 
-  // Sidepod sponsor panels (left & right)
+  // Sidepod sponsor panels (left & right — outside sculpted sidepod bevel)
   [-1, 1].forEach(side => {
-    const spPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.38), sideDecalMat);
-    spPlate.position.set(side * 1.13, 0.56, -0.45);
+    const spPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.42), sideDecalMat);
+    spPlate.position.set(side * 1.24, 0.58, -0.35);
     spPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(spPlate);
 
     // Rear wing endplate sponsor decal
-    const wPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.34), wingDecalMat);
-    wPlate.position.set(side * 1.07, 1.05, -2.35);
+    const wPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.38), wingDecalMat);
+    wPlate.position.set(side * 1.14, 1.06, -2.35);
     wPlate.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(wPlate);
   });
 
-  // Nose cone racing number decal (top)
-  const noseNum = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), numDecalMat);
-  noseNum.position.set(0, 0.80, 1.65);
+  // Nose cone racing number decal (floating cleanly above nose bevel)
+  const noseNum = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), numDecalMat);
+  noseNum.position.set(0, 0.90, 1.65);
   noseNum.rotation.x = -Math.PI / 2 + 0.14;
   group.add(noseNum);
 
@@ -442,8 +442,8 @@ function createF1Car3D(livery, compoundKey = 'soft', isPlayer = false) {
   fin.position.set(0, 1.24, -1.55);
   group.add(fin);
   [-1, 1].forEach(side => {
-    const fNum = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.34), numDecalMat);
-    fNum.position.set(side * 0.04, 1.24, -1.55);
+    const fNum = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.38), numDecalMat);
+    fNum.position.set(side * 0.055, 1.24, -1.55);
     fNum.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(fNum);
   });
