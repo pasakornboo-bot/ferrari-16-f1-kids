@@ -1183,11 +1183,11 @@ function build3DPodium(top3) {
     // Park the top 3 F1 cars right in front of the podium (Parc Fermé style!)
     if (entry.livery) {
       const parkedCar = createF1Car3D(entry.livery, 'soft', false);
-      parkedCar.scale.setScalar(0.85);
-      const carZ = s.rank === 0 ? 5.6 : 4.9;
-      const carX = s.rank === 0 ? 0 : (s.rank === 1 ? -3.8 : 3.8);
-      parkedCar.position.set(carX, 0, carZ);
-      parkedCar.rotation.y = s.rank === 0 ? 0 : (s.rank === 1 ? 0.22 : -0.22);
+      parkedCar.scale.setScalar(0.82);
+      const carZ = s.rank === 0 ? 4.1 : 3.6;
+      const carX = s.rank === 0 ? 0 : (s.rank === 1 ? -3.5 : 3.5);
+      parkedCar.position.set(carX, 0.05, carZ);
+      parkedCar.rotation.y = s.rank === 0 ? 0 : (s.rank === 1 ? 0.25 : -0.25);
       podium3D.add(parkedCar);
     }
   });
@@ -1601,12 +1601,12 @@ function updateCamera() {
     camera.position.set(Math.sin(t) * 150, 72, Math.cos(t) * 150);
     camera.lookAt(0, 0, 0);
   } else if (mode === 'podium') {
-    const t = Math.sin(performance.now() * 0.0005) * 0.42;
+    const t = Math.sin(performance.now() * 0.0005) * 0.35;
     const frontAng = car.angle + t;
-    const lookX = car.x + Math.sin(car.angle) * 2.2;
-    const lookZ = car.z + Math.cos(car.angle) * 2.2;
-    camera.position.set(car.x + Math.sin(frontAng) * 15.8, 6.2, car.z + Math.cos(frontAng) * 15.8);
-    camera.lookAt(lookX, 1.9, lookZ);
+    const lookX = car.x + Math.sin(car.angle) * 1.8;
+    const lookZ = car.z + Math.cos(car.angle) * 1.8;
+    camera.position.set(car.x + Math.sin(frontAng) * 16.5, 6.8, car.z + Math.cos(frontAng) * 16.5);
+    camera.lookAt(lookX, 0.5, lookZ);
   } else if (mode === 'pit') {
     // Frame the LEGO Pit Crew nicely in the upper center above the bottom popup strip
     const sideAng = car.angle + 0.95 + Math.sin(performance.now() * 0.0006) * 0.22;
