@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Ferrari #16 Junior F1 2026</title>
-  <link rel="stylesheet" href="style.css?v=20261223e" />
+  <link rel="stylesheet" href="style.css?v=20261223f" />
 </head>
 
 <body>
@@ -117,10 +117,12 @@
 
         <h2 class="section-title">เลือกความยาก</h2>
         <div id="diffSelectRow" class="diff-select-row">
+          <button class="diff-pill rookie" data-diff="rookie">🐣 เด็กหัดขับ</button>
           <button class="diff-pill easy" data-diff="easy">🟢 ง่าย</button>
           <button class="diff-pill medium selected" data-diff="medium">🟡 ปานกลาง</button>
           <button class="diff-pill hard" data-diff="hard">🔴 ยาก</button>
         </div>
+        <p id="diffHint" class="diff-hint">ความเร็วมาตรฐาน • คู่แข่งสมดุล</p>
 
         <h2 class="section-title">เลือกจำนวนรอบแข่ง</h2>
         <div id="lapSelectRow" class="cam-select-row">
@@ -227,7 +229,7 @@
     </div>
 
     <!-- Version Badge -->
-    <div id="versionBadge" class="version-badge">v1.0.16</div>
+    <div id="versionBadge" class="version-badge">v1.0.17</div>
 
     <!-- Touch / On-screen Controls -->
     <div id="touchControls" class="hidden">
@@ -271,7 +273,7 @@
   </div>
 
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-  <script src="game.js?v=20261223e"></script>
+  <script src="game.js?v=20261223f"></script>
 </body>
 
 </html>

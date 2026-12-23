@@ -47,13 +47,59 @@ const btnRaceAgain = document.getElementById('btnRaceAgain');
 const btnPodiumMenu = document.getElementById('btnPodiumMenu');
 let totalLaps = 3;
 
-// Difficulty settings (Easy / Medium / Hard)
+// Difficulty settings (Rookie / Easy / Medium / Hard)
 const DIFFICULTIES = {
-  easy:   { label: 'ง่าย',     aiSpeedMult: 0.72, wearMult: 0.55, dmgMult: 0.5 },
-  medium: { label: 'ปานกลาง', aiSpeedMult: 1.0,  wearMult: 1.0,  dmgMult: 1.0 },
-  hard:   { label: 'ยาก',      aiSpeedMult: 1.24, wearMult: 1.4,  dmgMult: 1.5 }
+  rookie: {
+    label: 'เด็กหัดขับ',
+    playerSpeedMult: 0.58,
+    turboBoost: 55,
+    accelRate: 1.4,
+    steerRate: 1.75,
+    aiSpeedMult: 0.45,
+    wearMult: 0.25,
+    dmgMult: 0.2,
+    tone: 400,
+    hint: 'รถช้าลง • เลี้ยวง่าย • คู่แข่งไม่เร็ว เหมาะสำหรับน้องๆ หัดขับ'
+  },
+  easy: {
+    label: 'ง่าย',
+    playerSpeedMult: 1.0,
+    turboBoost: 115,
+    accelRate: 2.2,
+    steerRate: 2.2,
+    aiSpeedMult: 0.72,
+    wearMult: 0.55,
+    dmgMult: 0.5,
+    tone: 480,
+    hint: 'ความเร็วเต็มที่ • คู่แข่งช้าลง • ยางสึกช้าและชนไม่แรง'
+  },
+  medium: {
+    label: 'ปานกลาง',
+    playerSpeedMult: 1.0,
+    turboBoost: 115,
+    accelRate: 2.2,
+    steerRate: 2.2,
+    aiSpeedMult: 1.0,
+    wearMult: 1.0,
+    dmgMult: 1.0,
+    tone: 600,
+    hint: 'ความเร็วมาตรฐาน • คู่แข่งสมดุล'
+  },
+  hard: {
+    label: 'ยาก',
+    playerSpeedMult: 1.0,
+    turboBoost: 115,
+    accelRate: 2.2,
+    steerRate: 2.2,
+    aiSpeedMult: 1.24,
+    wearMult: 1.4,
+    dmgMult: 1.5,
+    tone: 760,
+    hint: 'คู่แข่งเร็วมาก • ยางสึกไว • ชนเสียหายหนักขึ้น'
+  }
 };
 let difficulty = 'medium';
+const diffHintEl = document.getElementById('diffHint');
 
 // Game Mode & Grand Prix Championship State
 const F1_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -1733,13 +1779,21 @@ document.querySelectorAll('.mode-pill').forEach(pill => {
 });
 
 // Pre-race difficulty selector pills
+function updateDiffHint() {
+  if (!diffHintEl) return;
+  const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.medium;
+  diffHintEl.textContent = diff.hint || '';
+}
 document.querySelectorAll('.diff-pill').forEach(pill => {
   pill.addEventListener('click', () => {
     difficulty = pill.dataset.diff || 'medium';
+    const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.medium;
     document.querySelectorAll('.diff-pill').forEach(p => p.classList.toggle('selected', p === pill));
-    playTone(difficulty === 'easy' ? 480 : difficulty === 'hard' ? 760 : 600, 0.08, 'triangle', 0.06);
+    updateDiffHint();
+    playTone(diff.tone || 600, 0.08, 'triangle', 0.06);
   });
 });
+updateDiffHint();
 
 // Pre-race lap count selector pills
 document.querySelectorAll('.lap-pill').forEach(pill => {
@@ -1918,25 +1972,25 @@ function update(dt) {
   if (hitCooldown > 0) hitCooldown -= dt;
   if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 16);
 
+  const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.medium;
   const comp = COMPOUNDS[car.compound];
   const tireGrip = 0.55 + 0.45 * (car.tire / 100);
-  const maxSpd = comp.maxSpeed * tireGrip + (car.turboTimer > 0 ? 115 : 0);
+  const maxSpd = comp.maxSpeed * tireGrip * diff.playerSpeedMult + (car.turboTimer > 0 ? diff.turboBoost : 0);
   if (car.turboTimer > 0) car.turboTimer -= dt;
 
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   car.steerVisual += (steerInput - car.steerVisual) * Math.min(1, dt * 10);
-  car.angle -= steerInput * 2.2 * dt * (car.speed >= 0 ? 1 : -1);
+  car.angle -= steerInput * diff.steerRate * dt * (car.speed >= 0 ? 1 : -1);
 
-  if (keys.down) car.speed = Math.max(-65, car.speed - 240 * dt);
-  else if (autoDrive || keys.up) car.speed += (maxSpd - car.speed) * Math.min(1, dt * 2.2);
+  if (keys.down) car.speed = Math.max(-65 * diff.playerSpeedMult, car.speed - 240 * dt);
+  else if (autoDrive || keys.up) car.speed += (maxSpd - car.speed) * Math.min(1, dt * diff.accelRate);
   else car.speed *= Math.pow(0.3, dt);
 
   const worldScale = 0.19;
   car.x += Math.sin(car.angle) * car.speed * worldScale * dt;
   car.z += Math.cos(car.angle) * car.speed * worldScale * dt;
 
-  const diffWear = (DIFFICULTIES[difficulty] || DIFFICULTIES.medium).wearMult;
-  if (Math.abs(car.speed) > 40) car.tire = Math.max(5, car.tire - comp.wearRate * diffWear * dt * (1 + Math.abs(steerInput) * 0.3));
+  if (Math.abs(car.speed) > 40) car.tire = Math.max(5, car.tire - comp.wearRate * diff.wearMult * dt * (1 + Math.abs(steerInput) * 0.3));
 
   const info = getNearestTrackInfo(car.x, car.z);
   const maxOff = selectedTrack.roadWidth * 0.58;
@@ -1949,7 +2003,7 @@ function update(dt) {
     car.speed *= 0.78;
     if (car.health > 15 && hitCooldown <= 0) {
       hitCooldown = 0.45;
-      car.health = Math.max(15, car.health - 4 * (DIFFICULTIES[difficulty] || DIFFICULTIES.medium).dmgMult);
+      car.health = Math.max(15, car.health - 4 * diff.dmgMult);
       screenShake = 0.6;
       playBumpSound();
     }
@@ -1966,7 +2020,7 @@ function update(dt) {
       car.speed *= 0.86;
       if (hitCooldown <= 0) {
         hitCooldown = 0.55;
-        car.health = Math.max(15, car.health - 5 * (DIFFICULTIES[difficulty] || DIFFICULTIES.medium).dmgMult);
+        car.health = Math.max(15, car.health - 5 * diff.dmgMult);
         screenShake = 0.85;
         playBumpSound();
       }

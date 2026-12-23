@@ -401,7 +401,7 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 
 .diff-pill {
@@ -417,6 +417,11 @@ h1 {
 }
 
 .diff-pill:hover { transform: translateY(-1px); }
+.diff-pill.rookie.selected {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
 .diff-pill.easy.selected {
   background: #dcfce7;
   border-color: #16a34a;
@@ -431,6 +436,13 @@ h1 {
   background: #fee2e2;
   border-color: #dc2626;
   color: #7f1d1d;
+}
+
+.diff-hint {
+  margin: 0 0 14px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #475569;
 }
 
 /* Pre-race camera selector */
